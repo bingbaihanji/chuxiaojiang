@@ -571,7 +571,7 @@ class ChessEngine:
 
 ```
 chuxiaojiang/
-├── Readme.md · LICENSE · pyproject.toml · uv.lock · uv.toml
+├── Readme.md · LICENSE · pyproject.toml · uv.lock
 ├── configs/{default,model,training,search,selfplay}.yaml
 ├── assets/action_map/{actions.json,manifest.json}
 ├── src/chuxiaojiang/
