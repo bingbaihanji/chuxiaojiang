@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import operator
 from pathlib import Path
 
 from chuxiaojiang.core.move import Move
@@ -38,6 +39,11 @@ class ActionCodec:
         actions = payload.get("actions")
         if not isinstance(actions, list):
             raise ValueError(f"动作字典 actions 字段缺失或非列表：{actions_path}")
+        for index, text in enumerate(actions):
+            if not isinstance(text, str):
+                raise ValueError(
+                    f"动作字典 actions[{index}] 不是字符串：{text!r}：{actions_path}"
+                )
         size = payload.get("size")
         if size != len(actions):
             raise ValueError(
@@ -59,9 +65,20 @@ class ActionCodec:
             moves = [Move.from_iccs(text) for text in actions]
         except (TypeError, ValueError) as exc:
             raise ValueError(f"动作字典包含非法 ICCS 动作串：{actions_path}：{exc}") from exc
-        action_ids = {(move.from_sq, move.to_sq): action_id for action_id, move in enumerate(moves)}
-        if len(action_ids) != len(moves):
-            raise ValueError(f"动作字典存在重复走法，违反动作 ID 唯一约束：{actions_path}")
+        action_ids: dict[tuple[int, int], int] = {}
+        duplicate: Move | None = None
+        for action_id, move in enumerate(moves):
+            key = (move.from_sq, move.to_sq)
+            if key in action_ids:
+                if duplicate is None:
+                    duplicate = move
+                continue
+            action_ids[key] = action_id
+        if duplicate is not None:
+            raise ValueError(
+                f"动作字典存在重复走法 {duplicate.iccs()}，"
+                f"违反动作 ID 唯一约束：{actions_path}"
+            )
 
         self._size = size
         self._moves = moves
@@ -84,7 +101,13 @@ class ActionCodec:
             ) from exc
 
     def decode(self, action_id: int) -> Move:
-        """动作 ID → 走法；越界抛 ValueError。"""
+        """动作 ID → 走法；类型非法或越界抛 ValueError。"""
+        if isinstance(action_id, bool):
+            raise ValueError(f"动作 ID 类型非法：{action_id!r}（不得为 bool）")
+        try:
+            action_id = operator.index(action_id)
+        except TypeError as exc:
+            raise ValueError(f"动作 ID 类型非法：{action_id!r}（须为整数类型）") from exc
         if not 0 <= action_id < self._size:
             raise ValueError(f"动作 ID 越界：{action_id}，有效范围为 [0, {self._size})")
         return self._moves[action_id]

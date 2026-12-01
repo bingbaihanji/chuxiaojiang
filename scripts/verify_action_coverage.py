@@ -85,6 +85,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="动作字典完整性、覆盖率、镜像往返与 SHA 校验")
     parser.add_argument("--games", type=int, default=20, help="随机对局数量（默认 20）")
     args = parser.parse_args()
+    if args.games < 1:
+        parser.error(f"--games 必须为正整数，当前为 {args.games}")
 
     try:
         codec = ActionCodec()
