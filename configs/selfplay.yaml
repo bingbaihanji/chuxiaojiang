@@ -1,0 +1,5 @@
+selfplay:
+  enabled: true
+  games_per_iteration: 100
+  replay_buffer_size: 1000000
+  temperature_threshold: 30

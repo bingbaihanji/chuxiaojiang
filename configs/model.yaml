@@ -1,0 +1,7 @@
+# 模型档位实验配置；字段同 default.yaml 的 model 段，改档位时复制 default 后只动本文件
+model:
+  architecture: resnet_policy_value
+  input_channels: 19
+  channels: 128
+  residual_blocks: 6
+  policy_size: 2086

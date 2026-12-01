@@ -1,0 +1,8 @@
+search:
+  algorithm: alphabeta
+  max_depth: 12
+  time_limit_ms: 3000
+  transposition_table_mb: 256
+  quiescence: true
+  policy_ordering: true
+  eval_order: [handcrafted, nn_ordering, hybrid]   # 验证顺序，见 Readme §4.5

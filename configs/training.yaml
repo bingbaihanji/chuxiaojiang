@@ -1,0 +1,9 @@
+training:
+  stage: supervised
+  batch_size: 256
+  epochs: 100
+  optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
+  scheduler: {name: cosine}
+  mixed_precision: true
+  gradient_clip: 1.0
+  checkpoint_interval: 5
