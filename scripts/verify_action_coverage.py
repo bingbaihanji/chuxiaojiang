@@ -68,8 +68,11 @@ def check_random_games(
     return len(covered_actions), total_plies
 
 
-def check_manifest(manifest: dict, sha256: str, failures: list[str]) -> None:
+def check_manifest(manifest: object, sha256: str, failures: list[str]) -> None:
     """校验 manifest.json 的 size 与 sha256 和 actions.json 一致。"""
+    if not isinstance(manifest, dict):
+        failures.append("manifest.json 根节点不是 JSON 对象")
+        return
     if manifest.get("size") != EXPECTED_SIZE:
         failures.append(
             f"manifest.json 的 size={manifest.get('size')!r}，与冻结基线 {EXPECTED_SIZE} 不一致"
@@ -123,6 +126,9 @@ def main() -> int:
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         print(f"动作清单加载失败：{exc}")
+        return 1
+    if not isinstance(manifest, dict):
+        print(f"动作清单格式非法：根节点须为 JSON 对象，实际为 {type(manifest).__name__}")
         return 1
     print(f"动作字典: size={codec.size} sha256={sha256}")
 

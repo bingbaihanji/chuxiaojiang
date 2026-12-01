@@ -98,8 +98,8 @@
 **棋盘表示**：一维数组 90 格（9 列 × 10 行）。
 
 ```
-BOARD_WIDTH = 9
-BOARD_HEIGHT = 10
+BOARD_FILES = 9
+BOARD_RANKS = 10
 BOARD_SIZE = 90
 
 def square_index(file: int, rank: int) -> int: return rank * 9 + file
