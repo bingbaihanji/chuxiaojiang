@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "format": "xiangqi-action-v1",
+  "coordinate_system": "ICCS",
+  "size": 2086,
+  "sha256": "ede978506e45e60048af6321edfc23a8ca96b3b79ec8187dc2ed9a80e212dea0",
+  "construction": {
+    "rook_pairs": 1530,
+    "horse_pairs": 508,
+    "advisor_pairs": 16,
+    "elephant_pairs": 32,
+    "note": "帅/兵行棋对为车的子集；并集去重后恰 2086，180° 镜像封闭"
+  }
+}
