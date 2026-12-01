@@ -356,7 +356,7 @@ Alpha-Beta 深度优先，天然难批量；若需大量 GPU 批处理，应评�
 class Evaluator(Protocol):
     def evaluate(self, features: np.ndarray,
                  legal_actions: list[int]) -> tuple[np.ndarray, float]:
-        """returns: (policy 概率/排序分, 当前走子方视角 value)"""
+        """returns: (policy 归一化概率, 当前走子方视角 value)"""
 ```
 
 实现可替换为 `TorchEvaluator / ONNXEvaluator / RandomEvaluator / MockEvaluator`。
