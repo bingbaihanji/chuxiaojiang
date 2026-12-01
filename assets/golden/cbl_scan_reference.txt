@@ -1,0 +1,300 @@
+BEGIN files=154
+START 弈林新编.cbl
+[OK] 弈林新编.cbl games=257 plies=5..185
+START 象棋中局杀法.cbl
+[OK] 象棋中局杀法.cbl games=153 plies=5..53
+START 象棋兵法之一.cbl
+[OK] 象棋兵法之一.cbl games=30 plies=11..43
+START 象棋兵法之三.cbl
+[OK] 象棋兵法之三.cbl games=41 plies=10..38
+START 象棋兵法之二.cbl
+[OK] 象棋兵法之二.cbl games=39 plies=6..45
+START 象棋兵法之五.cbl
+[OK] 象棋兵法之五.cbl games=18 plies=8..33
+START 象棋兵法之六.cbl
+[OK] 象棋兵法之六.cbl games=19 plies=11..37
+START 象棋兵法之四.cbl
+[OK] 象棋兵法之四.cbl games=15 plies=6..34
+START 象棋形势判断举要.cbl
+[OK] 象棋形势判断举要.cbl games=118 plies=1..118
+START 象棋怪招速胜法.cbl
+[OK] 象棋怪招速胜法.cbl games=38 plies=7..27
+START 象棋高级教程.cbl
+[OK] 象棋高级教程.cbl games=222 plies=4..145
+START 马炮争雄.cbl
+[OK] 马炮争雄.cbl games=28 plies=22..59
+START 专辑万春林.cbl
+[OK] 专辑万春林.cbl games=75 plies=37..193
+START 专辑于幼华.cbl
+[OK] 专辑于幼华.cbl games=69 plies=33..199
+START 专辑于红木.cbl
+[OK] 专辑于红木.cbl games=16 plies=51..167
+START 专辑何顺安.cbl
+[OK] 专辑何顺安.cbl games=13 plies=48..101
+START 专辑傅光明.cbl
+[OK] 专辑傅光明.cbl games=27 plies=34..155
+START 专辑刘殿中.cbl
+[OK] 专辑刘殿中.cbl games=75 plies=45..220
+START 专辑吕钦.cbl
+[OK] 专辑吕钦.cbl games=415 plies=31..306
+START 专辑吕钦中残经典.cbl
+[OK] 专辑吕钦中残经典.cbl games=32 plies=11..49
+START 专辑吕钦全二卷.cbl
+[OK] 专辑吕钦全二卷.cbl games=123 plies=39..329
+START 专辑吕钦棋路.cbl
+[OK] 专辑吕钦棋路.cbl games=4 plies=62..175
+START 专辑吴贵临.cbl
+[OK] 专辑吴贵临.cbl games=25 plies=48..153
+START 专辑孙勇征.cbl
+[OK] 专辑孙勇征.cbl games=22 plies=26..203
+START 专辑张强.cbl
+[OK] 专辑张强.cbl games=34 plies=37..220
+START 专辑徐天利.cbl
+[OK] 专辑徐天利.cbl games=19 plies=57..145
+START 专辑徐天红.cbl
+[OK] 专辑徐天红.cbl games=306 plies=32..205
+START 专辑戴荣光.cbl
+[OK] 专辑戴荣光.cbl games=20 plies=39..177
+START 专辑李义庭.cbl
+[OK] 专辑李义庭.cbl games=102 plies=39..183
+START 专辑李来群.cbl
+[OK] 专辑李来群.cbl games=321 plies=22..242
+START 专辑杨官璘称霸之路.cbl
+[OK] 专辑杨官璘称霸之路.cbl games=49 plies=42..154
+START 专辑林兴荣.cbl
+[OK] 专辑林兴荣.cbl games=14 plies=35..88
+START 专辑柳大华.cbl
+[OK] 专辑柳大华.cbl games=201 plies=39..238
+START 专辑洪智.cbl
+[OK] 专辑洪智.cbl games=18 plies=65..175
+START 专辑特级大师吕钦巧手妙招.cbl
+[OK] 专辑特级大师吕钦巧手妙招.cbl games=97 plies=31..225
+START 专辑王嘉良.cbl
+[OK] 专辑王嘉良.cbl games=131 plies=28..193
+START 专辑王斌.cbl
+[OK] 专辑王斌.cbl games=83 plies=31..205
+START 专辑王琳娜.cbl
+[OK] 专辑王琳娜.cbl games=71 plies=25..201
+START 专辑王秉国.cbl
+[OK] 专辑王秉国.cbl games=30 plies=44..173
+START 专辑胡荣华500局.cbl
+[OK] 专辑胡荣华500局.cbl games=499 plies=23..299
+START 专辑胡荣华全六卷311局.cbl
+[OK] 专辑胡荣华全六卷311局.cbl games=310 plies=38..242
+START 专辑胡荣华妙局精萃.cbl
+[OK] 专辑胡荣华妙局精萃.cbl games=254 plies=31..299
+START 专辑胡荣华杰作六十局.cbl
+[OK] 专辑胡荣华杰作六十局.cbl games=60 plies=45..196
+START 专辑胡荣华象棋自战解说谱.cbl
+[OK] 专辑胡荣华象棋自战解说谱.cbl games=164 plies=32..299
+START 专辑许银川.cbl
+[OK] 专辑许银川.cbl games=153 plies=22..306
+START 专辑赵国荣.cbl
+[OK] 专辑赵国荣.cbl games=493 plies=24..246
+START 专辑赵国荣实战专集.cbl
+[OK] 专辑赵国荣实战专集.cbl games=165 plies=39..217
+START 专辑银川棋路.cbl
+[OK] 专辑银川棋路.cbl games=25 plies=43..188
+START 专辑阎文清.cbl
+[OK] 专辑阎文清.cbl games=45 plies=39..154
+START 专辑陶汉明.cbl
+[OK] 专辑陶汉明.cbl games=133 plies=28..185
+START 01五羊杯象棋赛第一届.cbl
+[OK] 01五羊杯象棋赛第一届.cbl games=6 plies=77..212
+START 02五羊杯象棋赛第二届.cbl
+[OK] 02五羊杯象棋赛第二届.cbl games=13 plies=47..180
+START 03五羊杯象棋赛第三届.cbl
+[OK] 03五羊杯象棋赛第三届.cbl games=16 plies=68..264
+START 04五羊杯象棋赛第四届.cbl
+[OK] 04五羊杯象棋赛第四届.cbl games=18 plies=62..299
+START 05五羊杯象棋赛第五届.cbl
+[OK] 05五羊杯象棋赛第五届.cbl games=17 plies=55..289
+START 06五羊杯象棋赛第六届.cbl
+[OK] 06五羊杯象棋赛第六届.cbl games=16 plies=61..234
+START 07五羊杯象棋赛第七届.cbl
+[OK] 07五羊杯象棋赛第七届.cbl games=19 plies=30..177
+START 08五羊杯象棋赛第八届.cbl
+[OK] 08五羊杯象棋赛第八届.cbl games=19 plies=45..206
+START 09五羊杯象棋赛第九届.cbl
+[OK] 09五羊杯象棋赛第九届.cbl games=18 plies=62..242
+START 10五羊杯象棋赛第十届.cbl
+[OK] 10五羊杯象棋赛第十届.cbl games=20 plies=58..237
+START 11五羊杯象棋赛第十一届.cbl
+[OK] 11五羊杯象棋赛第十一届.cbl games=20 plies=55..258
+START 12五羊杯象棋赛第十二届.cbl
+[OK] 12五羊杯象棋赛第十二届.cbl games=16 plies=55..187
+START 13五羊杯象棋赛第十三届.cbl
+[OK] 13五羊杯象棋赛第十三届.cbl games=20 plies=59..217
+START 14五羊杯象棋赛第十四届.cbl
+[OK] 14五羊杯象棋赛第十四届.cbl games=21 plies=45..252
+START 15五羊杯象棋赛第十五届.cbl
+[OK] 15五羊杯象棋赛第十五届.cbl games=21 plies=26..199
+START 16五羊杯象棋赛第十六届.cbl
+[OK] 16五羊杯象棋赛第十六届.cbl games=7 plies=49..224
+START 17五羊杯象棋赛第十七届.cbl
+[OK] 17五羊杯象棋赛第十七届.cbl games=21 plies=51..276
+START 18五羊杯象棋赛第十八届.cbl
+[OK] 18五羊杯象棋赛第十八届.cbl games=21 plies=39..148
+START 19五羊杯象棋赛第十九届.cbl
+[OK] 19五羊杯象棋赛第十九届.cbl games=28 plies=22..174
+START 20五羊杯象棋赛第二十届.cbl
+[OK] 20五羊杯象棋赛第二十届.cbl games=21 plies=38..207
+START 21五羊杯象棋赛第二十一届.cbl
+[OK] 21五羊杯象棋赛第二十一届.cbl games=15 plies=44..186
+START 22五羊杯象棋赛第二十二届.cbl
+[OK] 22五羊杯象棋赛第二十二届.cbl games=24 plies=38..192
+START 23五羊杯象棋赛第二十三届.cbl
+[OK] 23五羊杯象棋赛第二十三届.cbl games=15 plies=40..215
+START 24五羊杯象棋赛第二十四届.cbl
+[OK] 24五羊杯象棋赛第二十四届.cbl games=32 plies=39..259
+START 25五羊杯象棋赛第二十五届.cbl
+[OK] 25五羊杯象棋赛第二十五届.cbl games=32 plies=30..181
+START 26五羊杯象棋赛第二十六届.cbl
+[OK] 26五羊杯象棋赛第二十六届.cbl games=33 plies=31..235
+START 27五羊杯象棋赛第二十七届.cbl
+[OK] 27五羊杯象棋赛第二十七届.cbl games=38 plies=32..147
+START 28五羊杯象棋赛第二十八届.cbl
+[OK] 28五羊杯象棋赛第二十八届.cbl games=34 plies=30..273
+START 29五羊杯象棋赛第二十九届.cbl
+[OK] 29五羊杯象棋赛第二十九届.cbl games=30 plies=37..212
+START 全国最佳一盘棋.cbl
+[OK] 全国最佳一盘棋.cbl games=3 plies=125..190
+START 江湖八大排局.cbl
+[OK] 江湖八大排局.cbl games=37 plies=14..90
+START 江湖排局集成.cbl
+[OK] 江湖排局集成.cbl games=226 plies=11..113
+START 江湖棋局搜秘（陈松顺）.cbl
+[OK] 江湖棋局搜秘（陈松顺）.cbl games=144 plies=7..63
+START 江湖残局搜秘.cbl
+[OK] 江湖残局搜秘.cbl games=100 plies=14..78
+START 江湖百局秘谱.cbl
+[OK] 江湖百局秘谱.cbl games=100 plies=14..78
+START 江湖秘谱.cbl
+[OK] 江湖秘谱.cbl games=139 plies=14..78
+START 近代国手名局.cbl
+[OK] 近代国手名局.cbl games=95 plies=32..157
+START 事林广记.cbl
+[OK] 事林广记.cbl games=2 plies=18..23
+START 反梅花谱.cbl
+[OK] 反梅花谱.cbl games=24 plies=27..74
+START 吴氏梅花谱.cbl
+[OK] 吴氏梅花谱.cbl games=5 plies=26..76
+START 吴绍龙象棋谱.cbl
+[OK] 吴绍龙象棋谱.cbl games=15 plies=1..64
+START 善庆堂重订梅花.cbl
+[OK] 善庆堂重订梅花.cbl games=17 plies=23..47
+START 四大名局.cbl
+[OK] 四大名局.cbl games=5 plies=47..65
+START 崇本堂梅花秘谱.cbl
+[OK] 崇本堂梅花秘谱.cbl games=20 plies=27..65
+START 弈海征帆.cbl
+[OK] 弈海征帆.cbl games=50 plies=23..67
+START 心武残编.cbl
+[OK] 心武残编.cbl games=155 plies=8..77
+START 无双品象棋谱.cbl
+[OK] 无双品象棋谱.cbl games=4 plies=18..38
+START 桔中秘全局谱.cbl
+[OK] 桔中秘全局谱.cbl games=209 plies=13..64
+START 桔中秘残局谱.cbl
+[OK] 桔中秘残局谱.cbl games=115 plies=1..58
+START 梅花变法谱.cbl
+[OK] 梅花变法谱.cbl games=12 plies=32..78
+START 梅花泉.cbl
+[OK] 梅花泉.cbl games=50 plies=17..74
+START 梅花谱.cbl
+[OK] 梅花谱.cbl games=47 plies=20..102
+START 梦入神机.cbl
+[OK] 梦入神机.cbl games=150 plies=4..71
+START 河殇.cbl
+[FAIL] 河殇.cbl : 鏈瘑鍒埌 CBL 妫嬪眬
+START 泥马渡康王.cbl
+[OK] 泥马渡康王.cbl games=45 plies=1..54
+START 湖涯集.cbl
+[OK] 湖涯集.cbl games=61 plies=7..66
+START 烂柯神机.cbl
+[OK] 烂柯神机.cbl games=255 plies=1..57
+START 百变金刚.cbl
+[OK] 百变金刚.cbl games=2 plies=33..50
+START 百局象棋谱.cbl
+[OK] 百局象棋谱.cbl games=105 plies=9..77
+START 石杨遗局.cbl
+[OK] 石杨遗局.cbl games=11 plies=15..75
+START 绿榕桥.cbl
+[OK] 绿榕桥.cbl games=2 plies=11..58
+START 自出洞来无敌手.cbl
+[OK] 自出洞来无敌手.cbl games=35 plies=25..55
+START 蕉窗逸品.cbl
+[FAIL] 蕉窗逸品.cbl : 鏈瘑鍒埌 CBL 妫嬪眬
+START 蕉竹斋.cbl
+[OK] 蕉竹斋.cbl games=91 plies=11..60
+START 象局汇存.cbl
+[OK] 象局汇存.cbl games=77 plies=4..41
+START 适情雅趣.cbl
+[OK] 适情雅趣.cbl games=549 plies=1..74
+START 金鹏十八变.cbl
+[OK] 金鹏十八变.cbl games=51 plies=14..63
+START 陶情弈趣.cbl
+[OK] 陶情弈趣.cbl games=60 plies=11..70
+START 隐秀斋象戏谱.cbl
+[OK] 隐秀斋象戏谱.cbl games=26 plies=21..57
+START 韬略元机全局谱.cbl
+[OK] 韬略元机全局谱.cbl games=159 plies=10..67
+START 韬略元机残局谱.cbl
+[OK] 韬略元机残局谱.cbl games=177 plies=5..43
+START 布局疑形与攻击.cbl
+[OK] 布局疑形与攻击.cbl games=62 plies=19..43
+START 布局骗着与对策.cbl
+[OK] 布局骗着与对策.cbl games=87 plies=12..116
+START 象棋布局定式与战理之一.cbl
+[OK] 象棋布局定式与战理之一.cbl games=20 plies=19..35
+START 象棋布局定式与战理之七.cbl
+[OK] 象棋布局定式与战理之七.cbl games=14 plies=18..33
+START 象棋布局定式与战理之三.cbl
+[OK] 象棋布局定式与战理之三.cbl games=21 plies=19..41
+START 象棋布局定式与战理之二.cbl
+[OK] 象棋布局定式与战理之二.cbl games=58 plies=22..41
+START 象棋布局定式与战理之五.cbl
+[OK] 象棋布局定式与战理之五.cbl games=32 plies=16..47
+START 象棋布局定式与战理之六.cbl
+[OK] 象棋布局定式与战理之六.cbl games=20 plies=18..28
+START 象棋布局定式与战理之四.cbl
+[OK] 象棋布局定式与战理之四.cbl games=31 plies=16..41
+START 象棋布局陷阱（尚威）.cbl
+[OK] 象棋布局陷阱（尚威）.cbl games=67 plies=23..62
+START 七子百局谱.cbl
+[OK] 七子百局谱.cbl games=100 plies=22..83
+START 三山舞象集.cbl
+[OK] 三山舞象集.cbl games=24 plies=13..29
+START 丹凤朝阳.cbl
+[OK] 丹凤朝阳.cbl games=31 plies=14..47
+START 周孟芳残排作品.cbl
+[OK] 周孟芳残排作品.cbl games=118 plies=16..91
+START 少子百局谱.cbl
+[OK] 少子百局谱.cbl games=107 plies=20..135
+START 当代排局谱.cbl
+[OK] 当代排局谱.cbl games=39 plies=23..100
+START 百花齐放象棋谱.cbl
+[OK] 百花齐放象棋谱.cbl games=30 plies=18..48
+START 象棋实用残局.cbl
+[OK] 象棋实用残局.cbl games=558 plies=3..89
+START 象棋实用残局第一辑.cbl
+[OK] 象棋实用残局第一辑.cbl games=300 plies=4..59
+START 象棋实用残局第三辑.cbl
+[OK] 象棋实用残局第三辑.cbl games=542 plies=1..49
+START 象棋实用残局第二辑.cbl
+[OK] 象棋实用残局第二辑.cbl games=300 plies=7..80
+START 象棋残局基础.cbl
+[OK] 象棋残局基础.cbl games=237 plies=5..93
+START 象棋现代排局.cbl
+[OK] 象棋现代排局.cbl games=31 plies=19..51
+START 象棋绝杀与妙和.cbl
+[OK] 象棋绝杀与妙和.cbl games=77 plies=7..63
+START 2012年合力杯全国象棋冠军邀请赛.cbl
+[FAIL] 2012年合力杯全国象棋冠军邀请赛.cbl : CBL 瑙ｅ帇澶辫触
+START 2012年碧桂园杯全国象棋冠军邀请赛.cbl
+[OK] 2012年碧桂园杯全国象棋冠军邀请赛.cbl games=37 plies=39..166
+START 2013年碧桂园杯全国象棋冠军邀请赛.cbl
+[OK] 2013年碧桂园杯全国象棋冠军邀请赛.cbl games=40 plies=27..260
+START 2014年茅山杯全国象棋冠军邀请赛.cbl
+[OK] 2014年茅山杯全国象棋冠军邀请赛.cbl games=33 plies=37..159
+files=149 ok=146 fail=3 games=12728
