@@ -12,12 +12,17 @@ TIER_A_SOURCES = {"专辑", "赛事", "五羊杯", "联网"}
 TIER_B_SOURCES = {"专著", "古谱", "残局", "开局", "其他"}
 
 _FULLWIDTH_TRANSLATION = str.maketrans("０１２３４５６７８９－／＊", "0123456789-/*")
-_RESULT_TOKEN_RE = re.compile(r"(?<![0-9])(?:1/2-1/2|1-0|0-1)(?![0-9])")
-_TOKEN_RESULTS = {
+# 结果 token 与其规范化值的单一来源；构造正则时按长度倒序，避免前缀干扰。
+_RESULT_TOKENS = {
     "1-0": "1-0",
     "0-1": "0-1",
     "1/2-1/2": "1/2-1/2",
 }
+_RESULT_TOKEN_PATTERN = "|".join(
+    re.escape(token) for token in sorted(_RESULT_TOKENS, key=len, reverse=True)
+)
+# 前后数字边界防止把日期/编号片段误判为结果（如 2020-1-1、10-1、第1/2局）。
+_RESULT_TOKEN_RE = re.compile(rf"(?<![0-9])({_RESULT_TOKEN_PATTERN})(?![0-9])")
 _KEYWORD_RESULTS = (
     ("红方胜", "1-0"),
     ("黑方胜", "0-1"),
@@ -28,6 +33,7 @@ _KEYWORD_RESULTS = (
     ("和棋", "1/2-1/2"),
     ("和局", "1/2-1/2"),
 )
+_GAME_ID_HEX_LENGTH = 20
 
 
 @dataclass(slots=True)
@@ -74,7 +80,7 @@ def normalize_result(text: str) -> str:
 
     match = _RESULT_TOKEN_RE.search(normalized)
     if match is not None:
-        return _TOKEN_RESULTS[match.group()]
+        return _RESULT_TOKENS[match.group(1)]
 
     for keyword, result in _KEYWORD_RESULTS:
         if keyword in normalized:
@@ -85,4 +91,4 @@ def normalize_result(text: str) -> str:
 def make_game_id(initial_fen: str, moves: list[str], result: str) -> str:
     """按内容生成稳定 20 字符 id；同一内容跨来源得到同一 id，供去重使用。"""
     payload = "\n".join((initial_fen, " ".join(moves), result))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:_GAME_ID_HEX_LENGTH]
