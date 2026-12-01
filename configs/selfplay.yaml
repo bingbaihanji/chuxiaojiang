@@ -1,3 +1,5 @@
+# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
+# enabled: true 为本文件有意开启（default.yaml 中为 false）
 selfplay:
   enabled: true
   games_per_iteration: 100

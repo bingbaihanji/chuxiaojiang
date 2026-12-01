@@ -1,9 +1,12 @@
+# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
 training:
   stage: supervised
   batch_size: 256
   epochs: 100
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
   scheduler: {name: cosine}
+  policy_weight: 1.0
+  value_weight: 1.0
   mixed_precision: true
   gradient_clip: 1.0
   checkpoint_interval: 5

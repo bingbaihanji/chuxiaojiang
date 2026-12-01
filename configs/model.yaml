@@ -1,4 +1,4 @@
-# 模型档位实验配置；字段同 default.yaml 的 model 段，改档位时复制 default 后只动本文件
+# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
 model:
   architecture: resnet_policy_value
   input_channels: 19
