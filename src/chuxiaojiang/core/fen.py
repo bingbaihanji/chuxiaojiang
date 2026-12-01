@@ -9,13 +9,14 @@
 from chuxiaojiang.core.board import BoardState
 from chuxiaojiang.core.piece import (
     BLACK,
+    EMPTY,
     FEN_TO_PIECE,
     PIECE_TO_FEN,
     RED,
     piece_color,
     piece_type,
 )
-from chuxiaojiang.notation.iccs import BOARD_FILES, BOARD_RANKS, BOARD_SIZE
+from chuxiaojiang.notation.iccs import BOARD_FILES, BOARD_RANKS, BOARD_SIZE, square_index
 
 START_FEN = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1"
 
@@ -39,7 +40,7 @@ def parse_fen(fen: str) -> BoardState:
             f"FEN 局面字段必须有 {BOARD_RANKS} 行，实际 {len(rank_segments)} 行: {placement!r}"
         )
 
-    squares = [0] * BOARD_SIZE
+    squares = [EMPTY] * BOARD_SIZE
     for row, segment in enumerate(rank_segments):
         rank = BOARD_RANKS - 1 - row
         file = 0
@@ -49,7 +50,7 @@ def parse_fen(fen: str) -> BoardState:
             elif ch in FEN_TO_PIECE:
                 if file >= BOARD_FILES:
                     raise ValueError(f"第 {rank} 行超过 {BOARD_FILES} 列: {segment!r}")
-                squares[rank * BOARD_FILES + file] = FEN_TO_PIECE[ch]
+                squares[square_index(file, rank)] = FEN_TO_PIECE[ch]
                 file += 1
             else:
                 raise ValueError(f"第 {rank} 行含非法 FEN 字符 {ch!r}: {placement!r}")
@@ -69,7 +70,11 @@ def parse_fen(fen: str) -> BoardState:
         raise ValueError(f"FEN 走子方字段非法: {side_text!r}，应为 'w' 或 'b'")
 
     halfmove_clock = _parse_int_field(fields[4], "半回合") if len(fields) >= 5 else 0
+    if halfmove_clock < 0:
+        raise ValueError(f"半回合字段不能为负数: {fields[4]!r}")
     fullmove_number = _parse_int_field(fields[5], "全回合") if len(fields) >= 6 else 1
+    if fullmove_number < 1:
+        raise ValueError(f"全回合字段必须不小于 1: {fields[5]!r}")
 
     board = BoardState(
         squares=squares,
@@ -88,8 +93,8 @@ def serialize_fen(board: BoardState) -> str:
         parts: list[str] = []
         empty_count = 0
         for file in range(BOARD_FILES):
-            piece = board.squares[rank * BOARD_FILES + file]
-            if piece == 0:
+            piece = board.squares[square_index(file, rank)]
+            if piece == EMPTY:
                 empty_count += 1
                 continue
             if empty_count:

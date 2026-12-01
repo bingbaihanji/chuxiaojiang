@@ -9,7 +9,7 @@ Make/Unmake 原语，不做合法性校验：调用方必须先保证走法在�
 from dataclasses import dataclass
 
 from chuxiaojiang.core.move import Move
-from chuxiaojiang.core.piece import BLACK, RED
+from chuxiaojiang.core.piece import BLACK, EMPTY, RED
 from chuxiaojiang.core.zobrist import SIDE_KEY, ZOBRIST, compute_key
 from chuxiaojiang.notation.iccs import BOARD_SIZE
 
@@ -44,7 +44,7 @@ class BoardState:
 
     def _check_square(self, square: int) -> None:
         if not 0 <= square < BOARD_SIZE:
-            raise ValueError(f"格子索引越界: {square}")
+            raise ValueError(f"格子索引越界: {square!r}（有效范围 0..{BOARD_SIZE - 1}）")
 
     def piece_at(self, square: int) -> int:
         """返回指定格子上的棋子编码，空格为 0。"""
@@ -76,9 +76,9 @@ class BoardState:
             prev_fullmove=self.fullmove_number,
         )
         self.squares[move.to_sq] = moved
-        self.squares[move.from_sq] = 0
+        self.squares[move.from_sq] = EMPTY
         key = self.zobrist_key ^ ZOBRIST[(moved, move.from_sq)] ^ ZOBRIST[(moved, move.to_sq)]
-        if captured:
+        if captured != EMPTY:
             key ^= ZOBRIST[(captured, move.to_sq)]
         self.zobrist_key = key ^ SIDE_KEY
         self.halfmove_clock = 0 if captured else self.halfmove_clock + 1
