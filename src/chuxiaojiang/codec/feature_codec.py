@@ -35,6 +35,11 @@ _LAST_TO_CHANNEL = 18
 _HALFMOVE_CLAMP = 120
 
 
+def _view_square(side: int, square: int) -> int:
+    """按当前走子方视角转换坐标：黑方走子时做 180° 镜像。"""
+    return square if side != BLACK else mirror_index(square)
+
+
 class FeatureCodec:
     """把 GameState 编码为 (19, 10, 9) float32 特征，行=rank、列=file。"""
 
@@ -52,7 +57,7 @@ class FeatureCodec:
             channel = piece_type(piece) - 1
             if piece_color(piece) != side:
                 channel += _PIECE_TYPES
-            view_square = square if side != BLACK else mirror_index(square)
+            view_square = _view_square(side, square)
             features[channel, square_rank(view_square), square_file(view_square)] = 1.0
 
         # 通道 14 在走子方视角下恒为 1，是既定基线中的冗余常量，保留以保持
@@ -70,7 +75,7 @@ class FeatureCodec:
                 (_LAST_FROM_CHANNEL, last_move.from_sq),
                 (_LAST_TO_CHANNEL, last_move.to_sq),
             ):
-                view_square = square if side != BLACK else mirror_index(square)
+                view_square = _view_square(side, square)
                 features[channel, square_rank(view_square), square_file(view_square)] = 1.0
 
         return features

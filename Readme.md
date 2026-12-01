@@ -205,7 +205,7 @@ assets/action_map/actions.json
 | 0–6 | 当前走子方 7 种棋子（One-Hot） |
 | 7–13 | 对手 7 种棋子（One-Hot） |
 | 14 | 走子方（全局常量） |
-| 15 | 半回合计数（归一化） |
+| 15 | 半回合计数（min(halfmove_clock, 120) / 120.0） |
 | 16 | 当前是否被将军 |
 | 17 | 上一步起点（One-Hot） |
 | 18 | 上一步终点（One-Hot） |
@@ -224,7 +224,7 @@ assets/action_map/actions.json
 | 卷积核 | 3×3 |
 | 激活 | ReLU |
 | 归一化 | BatchNorm2d |
-| Policy 输出 | 2086（动作字典验证后启用） |
+| Policy 输出 | 2086（动作字典已验证覆盖） |
 | Value 输出 | 1（tanh） |
 
 后续实验档位：128×6 → 128×12 → 256×12 → 256×19。
