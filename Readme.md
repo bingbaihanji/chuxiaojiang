@@ -593,7 +593,7 @@ chuxiaojiang/
 ├── tests/{core,codec,data,network,search}/
 ├── scripts/          # prepare_dataset, train_supervised, run_selfplay, run_tournament
 ├── datasets/{raw,processed,selfplay}/
-├── checkpoints/{latest,best,archive}/
+├── checkpoints/{latest,best,training}/
 ├── logs/
 └── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定}.md（主题文档后续按需补充）
 ```
