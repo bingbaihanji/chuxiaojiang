@@ -160,7 +160,7 @@ core/
 
 ### 4.2 Action Codec（动作编码）
 
-动作空间独立于规则引擎，采用**全局 UCCI 动作字典**方案（MVP 默认 2086 维，构建后验证）。
+动作空间独立于规则引擎，采用**全局 UCCI 动作字典**方案（已验证：全兵种几何并集恰 2086 维、覆盖全部合法着法、180° 镜像封闭）。
 
 ```
 class ActionCodec:
@@ -636,7 +636,7 @@ selfplay: {enabled: false, games_per_iteration: 100, replay_buffer_size: 1000000
 evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 ```
 
-`2086` 必须在动作字典构建并验证覆盖后才启用。
+动作字典已验证 2086 维覆盖全部合法着法（构建与验证脚本见 `scripts/build_action_map.py`、`scripts/verify_action_coverage.py`）。
 
 **Checkpoint 必须包含**：`model_state_dict`、`optimizer_state_dict`、`epoch`、`global_step`、`model_config`、`action_map_hash`、`feature_version`、`dataset_version`、`training_config`、`metrics`、Git Commit、Python/PyTorch/CUDA 版本、随机种子。
 
@@ -694,7 +694,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 规则引擎 | 自研 Game Core；cchess 仅隔离参考与数据辅助 |
 | 棋谱格式 | CBL / PGN（XQF/CBR 延后） |
 | 棋盘特征 | 19 通道（当前走子方视角） |
-| 动作空间 | 2086 UCCI 字典（验证覆盖后启用） |
+| 动作空间 | 2086 UCCI 字典（已验证覆盖） |
 | 网络 | ResNet 双头（Policy + Value） |
 | 搜索 | Negamax + Alpha-Beta + TT + Quiescence（PVS 后续） |
 | 着法排序 | NN Policy + 传统启发 |
@@ -720,12 +720,12 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 
 开发前需确认：
 
-- [ ] 棋盘坐标系、FEN、ICCS 统一标准
-- [ ] 规则引擎接口设计完成
+- [x] 棋盘坐标系、FEN、ICCS 统一标准
+- [x] 规则引擎接口设计完成
 - [x] 重复局面与长将规则策略确定（MVP：三次重复判和、长将方判负）
-- [ ] 2086 动作字典可行性验证（覆盖全部合法着法）
-- [ ] 19 通道特征编码规范确定
-- [ ] Value 统一采用当前走子方视角
+- [x] 2086 动作字典可行性验证（覆盖全部合法着法）
+- [x] 19 通道特征编码规范确定
+- [x] Value 统一采用当前走子方视角
 - [ ] CBL 清洗与结果标签规则确定
 - [ ] 固定测试棋谱与 Perft 基准建立
 - [ ] 模型配置与训练数据版本规范确定
