@@ -46,7 +46,10 @@ def _validate_record(record: GameRecord, label: str) -> list[str]:
         problems.append(f"{label} result 不在允许集合内: {record.result!r}")
     if not record.moves:
         problems.append(f"{label} 无任何着法")
-    replay_reason = _replay(record)
+    try:
+        replay_reason = _replay(record)
+    except ValueError as exc:
+        replay_reason = f"回放异常：{exc}"
     if replay_reason:
         problems.append(f"{label} 回放失败：{replay_reason}")
     return problems

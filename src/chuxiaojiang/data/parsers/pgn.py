@@ -27,12 +27,10 @@ _COMMENT_RE = re.compile(r"\{([^{}]*)\}", re.DOTALL)
 _LINE_COMMENT_RE = re.compile(r";[^\n]*")
 _ROUND_NUMBER_RE = re.compile(r"\d+\s*\.(?:\s*\.\s*\.)?")
 _RESULT_TOKENS = frozenset({"1-0", "0-1", "1/2-1/2", "*"})
-_KNOWN_RESULTS = frozenset({"1-0", "0-1", "1/2-1/2"})
-_TRAILING_RESULT_KEYWORDS = ("红胜", "黑胜", "和棋")
 
 
 class PgnParseError(ValueError):
-    """PGN 解析失败（编码、标签、记谱或着法非法）；消息含文件路径与手数。"""
+    """PGN 解析失败（编码、标签、记谱或着法非法）；消息附带文件路径等定位上下文。"""
 
 
 def _decode_pgn(data: bytes, file_path: str) -> str:
@@ -46,7 +44,7 @@ def _decode_pgn(data: bytes, file_path: str) -> str:
             raise PgnParseError(
                 f"PGN 编码无法识别（UTF-8/GB18030 均失败）: {file_path}（{exc}）"
             ) from exc
-    return text.removeprefix("﻿")
+    return text.removeprefix("\ufeff")
 
 
 def _split_games(text: str) -> list[tuple[dict[str, str], str]]:
@@ -87,7 +85,7 @@ def _tag_or_none(tags: dict[str, str], key: str) -> str | None:
     return value or None
 
 
-def _initial_fen(tags: dict[str, str], file_path: str) -> str:
+def _initial_fen(tags: dict[str, str], file_path: str, game_index: int) -> str:
     """返回起始局面 FEN；无 ``[FEN]`` 标签时使用标准起始局面。"""
     fen_tag = tags.get("FEN", "").strip()
     if not fen_tag:
@@ -95,33 +93,26 @@ def _initial_fen(tags: dict[str, str], file_path: str) -> str:
     try:
         return serialize_fen(parse_fen(fen_tag))
     except ValueError as exc:
-        raise PgnParseError(f"PGN [FEN] 标签非法: {file_path}（{exc}）") from exc
+        raise PgnParseError(
+            f"PGN [FEN] 标签非法: {file_path} 第 {game_index} 局（{exc}）"
+        ) from exc
 
 
 def _trailing_result(comments: list[str]) -> str | None:
-    """从尾部注释中提取结果关键词；未命中返回 ``None``。"""
+    """逆序规范化注释，返回尾部首个可识别的结果；未命中返回 ``None``。"""
     for comment in reversed(comments):
-        for keyword in _TRAILING_RESULT_KEYWORDS:
-            if keyword in comment:
-                return keyword
+        result = normalize_result(comment)
+        if result != "*":
+            return result
     return None
 
 
-def _resolve_result(tags: dict[str, str], comments: list[str], file_path: str) -> str:
-    """``[Result]`` 标签优先；标签缺失或无法给出胜负时回退尾部注释。"""
-    tag_value = tags.get("Result", "").strip()
-    tag_result = normalize_result(tag_value) if tag_value else "*"
-    if tag_result in _KNOWN_RESULTS:
+def _resolve_result(tags: dict[str, str], comments: list[str]) -> str:
+    """``[Result]`` 标签优先；标签无法给出胜负时回退尾部注释。"""
+    tag_result = normalize_result(tags.get("Result", ""))
+    if tag_result != "*":
         return tag_result
-
-    comment_keyword = _trailing_result(comments)
-    if comment_keyword is not None:
-        comment_result = normalize_result(comment_keyword)
-        if comment_result in _KNOWN_RESULTS:
-            return comment_result
-    if tag_result not in _KNOWN_RESULTS | {"*"}:
-        raise PgnParseError(f"PGN [Result] 标签无法规范化: {file_path}（{tag_value!r}）")
-    return tag_result
+    return _trailing_result(comments) or "*"
 
 
 def _parse_game(
@@ -133,10 +124,11 @@ def _parse_game(
     game_index: int,
 ) -> GameRecord:
     """解析单局标签与着法文本，返回已回放校验的 ``GameRecord``。"""
-    initial_fen = _initial_fen(tags, file_path)
+    initial_fen = _initial_fen(tags, file_path, game_index)
     comments = _COMMENT_RE.findall(movetext)
-    clean = _LINE_COMMENT_RE.sub(" ", movetext)
-    clean = _COMMENT_RE.sub(" ", clean)
+    # 先剥离 {...} 块注释再剥离 ; 行注释，避免花括号内分号吞掉收尾的 }。
+    clean = _COMMENT_RE.sub(" ", movetext)
+    clean = _LINE_COMMENT_RE.sub(" ", clean)
     clean = _ROUND_NUMBER_RE.sub(" ", clean)
 
     game = GameState(initial_fen)
@@ -152,6 +144,8 @@ def _parse_game(
                 f"{file_path} 第 {game_index} 局第 {ply_number} 手记谱非法: "
                 f"{token!r}（{exc}）"
             ) from exc
+        # parse_chinese_move 契约保证返回合法着法；此处复核是防御性断言，
+        # 确保后续回放状态可信。
         if not game.is_legal(move):
             raise PgnParseError(
                 f"{file_path} 第 {game_index} 局第 {ply_number} 手不是合法着法: "
@@ -163,7 +157,7 @@ def _parse_game(
     if not moves:
         raise PgnParseError(f"{file_path} 第 {game_index} 局未找到任何着法")
 
-    result = _resolve_result(tags, comments, file_path)
+    result = _resolve_result(tags, comments)
     return GameRecord(
         game_id=make_game_id(initial_fen, moves, result),
         source=source,
@@ -205,9 +199,12 @@ def parse_pgn_bytes(data: bytes, *, file_path: str, source: str) -> list[GameRec
 def parse_pgn_file(path: Path, *, root: Path, source: str) -> list[GameRecord]:
     """读取并解析磁盘上的 PGN 文件；``file_path`` 取相对 ``root`` 的 POSIX 路径。"""
     path = Path(path)
-    data = path.read_bytes()
     try:
         relative_path = path.resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
         relative_path = path.name
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise PgnParseError(f"PGN 文件读取失败: {relative_path}（{exc}）") from exc
     return parse_pgn_bytes(data, file_path=relative_path, source=source)
