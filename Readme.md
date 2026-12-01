@@ -53,7 +53,7 @@
                     │
 ┌───────────────────▼──────────────────────────┐
 │              Search Engine                    │
-│  Negamax · Alpha-Beta · PVS(后续) · TT · Quiescence │
+│  Negamax · Alpha-Beta · PVS · TT · Quiescence │
 │  Move Ordering (NN + Heuristic)               │
 └───────────────────┬──────────────────────────┘
                     │ Evaluator 接口
@@ -76,6 +76,8 @@
          Training / Self-Play / Evaluation
          作为横切模块，调用上述能力
 ```
+
+*图注：Search 框中 PVS 为后续项。
 
 **依赖方向（自上而下）**：
 - `core` 不依赖 `torch`
