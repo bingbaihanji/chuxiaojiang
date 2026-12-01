@@ -9,7 +9,7 @@
 楚小将是一个完整的中国象棋 AI 研究与训练平台，核心能力包括：
 
 1. 完整规则与合法着法生成
-2. CBL / PGN 棋谱解析与清洗（XQF 延后，有数据需求再做）
+2. CBL / PGN 棋谱解析与清洗（XQF/CBR 延后，有数据需求再做）
 3. 人类棋谱监督学习
 4. ResNet 双头网络（Policy + Value）
 5. Alpha-Beta 系列搜索增强战术能力
@@ -53,7 +53,7 @@
                     │
 ┌───────────────────▼──────────────────────────┐
 │              Search Engine                    │
-│  Negamax · Alpha-Beta · PVS · TT · Quiescence │
+│  Negamax · Alpha-Beta · PVS(后续) · TT · Quiescence │
 │  Move Ordering (NN + Heuristic)               │
 └───────────────────┬──────────────────────────┘
                     │ Evaluator 接口
@@ -70,7 +70,7 @@
                     │
 ┌───────────────────▼──────────────────────────┐
 │              Data Pipeline                    │
-│  CBL/XQF Parser · GameRecord · Dataset        │
+│  CBL/PGN Parser · GameRecord · Dataset        │
 └──────────────────────────────────────────────┘
 
          Training / Self-Play / Evaluation
@@ -167,7 +167,7 @@ class ActionCodec:
     def get_action_size(self) -> int: ...
 ```
 
-**要求**：动作 ID 唯一、编解码可逆、合法动作可被规则层过滤、版本固定不可静默变化、模型必须记录字典版本。
+**要求**：动作 ID 唯一、编解码可逆、合法动作可被规则层过滤、版本固定不可静默变化、模型必须记录字典版本；镜像映射：必须提供 `mirror(action_id)`，供 180° 旋转+换色数据增强使用。
 
 **字典构建流程**：
 1. 统一 ICCS 坐标
@@ -301,7 +301,7 @@ L_reg    = Σ θ²
 | Null Move / LMR | 后续 |
 | MCTS | 研究分支 |
 
-**搜索评分**：统一 Centipawn。`红优 +300 / 均势 0 / 必胜 +MATE`。网络价值 `v∈[-1,1]` 映射为 `Score_NN = V_scale · v`（`V_scale` 初始 1000，需通过数据校准）。
+**搜索评分**：统一 Centipawn，始终为当前走子方视角：`走子方优 +300 / 均势 0 / 必胜 +MATE`（正分=走子方占优）。网络价值 `v∈[-1,1]` 映射为 `Score_NN = V_scale · v`（`V_scale` 初始 1000，需通过数据校准）。
 
 **混合评估**：
 
@@ -384,7 +384,7 @@ class GameRecord:
 **处理流程**：
 
 ```
-CBL/XQF/CBR → Parser → GameRecord → FEN 解析 → 逐步回放
+CBL/PGN（XQF/CBR 延后） → Parser → GameRecord → FEN 解析 → 逐步回放
 → 规则合法性验证 → 有效? 
   否: 记录异常并隔离
   是: 提取局面+着法+结果 → Action 编码 + Feature 编码
@@ -425,7 +425,7 @@ class TrainingSample:
 
 ```
 datasets/
-├── raw/{cbl,xqf}/
+├── raw/{cbl,pgn}/
 ├── processed/{train,validation,test}/shard_XXXXX.npz
 └── manifest.json
 ```
@@ -557,7 +557,7 @@ class ChessEngine:
     def get_best_move(self): ...
 ```
 
-**时间控制**：迭代加深中始终保存上一轮完整搜索结果，超时立即返回已完成最佳着法，不等待当前深度完成。
+**时间控制**：同 §4.5（迭代加深始终保存上一轮完整搜索结果，超时立即返回已完成最佳着法）；UCCI 层仅负责 go 参数映射。
 
 ### 4.10 硬件预算（单卡 RTX 3060 6GB）
 
@@ -577,9 +577,9 @@ chuxiaojiang/
 │   │                 # rule_validator, repetition, zobrist, fen
 │   ├── notation/     # iccs, ucci_notation, chinese_notation
 │   ├── codec/        # action_codec, feature_codec
-│   ├── data/         # parsers/{cbl,xqf,cbr}, game_record,
+│   ├── data/         # parsers/{cbl,pgn}（xqf/cbr 延后）, game_record,
 │   │                 # sample_builder, dataset, validator, exporter
-│   ├── network/      # resnet, policy_head, value_head, inference, model_registry
+│   ├── network/      # resnet, policy_head, value_head, evaluator, model_registry
 │   ├── search/       # search_engine, alphabeta, negamax, pvs, quiescence,
 │   │                 # move_ordering, transposition_table, evaluation, time_manager
 │   ├── training/     # trainer, losses, optimizer, checkpoint, metrics, scheduler
@@ -588,15 +588,15 @@ chuxiaojiang/
 │   ├── protocol/     # ucci, uci
 │   └── cli/          # train, evaluate, selfplay, convert_data, engine
 ├── native/           # CMakeLists.txt + C++ core/search/bindings
-├── tests/{core,codec,data,network,search,protocol}/
+├── tests/{core,codec,data,network,search}/
 ├── scripts/          # prepare_dataset, train_supervised, run_selfplay, run_tournament
 ├── datasets/{raw,processed,selfplay}/
 ├── checkpoints/{latest,best,archive}/
 ├── logs/
-└── docs/{architecture,game_rules,action_encoding,network,training,search,protocol}.md
+└── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定}.md（主题文档后续按需补充）
 ```
 
-**统一评估接口**位于 `network/inference.py` 或独立 `evaluator.py`，搜索层只依赖 Protocol，不感知 PyTorch/ONNX 细节。
+**统一评估接口**位于 `network/evaluator.py`，搜索层只依赖 Protocol，不感知 PyTorch/ONNX 细节。
 
 ---
 
@@ -605,7 +605,7 @@ chuxiaojiang/
 所有实验参数外置 YAML：
 
 ```yaml
-project: {name: ChuxiaoJiang, version: 1.0.0, seed: 42}
+project: {name: ChuxiaoJiang, version: 0.1.0, seed: 42}
 board: {width: 9, height: 10}
 action: {encoding: ucci_dictionary, version: 1, size: 2086, dictionary_sha256: null}
 model:
@@ -645,7 +645,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 阶段 | 内容 | 验收标准 |
 | --- | --- | --- |
 | 一：规则引擎 | 棋盘、FEN、ICCS、合法着法、将军/将死、Make/Unmake、Perft | 可独立完成一盘合法对局 |
-| 二：数据管道 | CBL 解析、GameRecord、回放验证、动作字典、特征编码、数据集生成 | 稳定生成可复现数据集 |
+| 二：数据管道 | CBL/PGN 解析、GameRecord、回放验证、动作字典、特征编码、数据集生成 | 稳定生成可复现数据集 |
 | 三：神经网络 | ResNet 双头、损失、Dataset/DataLoader、Checkpoint | 小样本过拟合成功，全量训练正常 |
 | 四：监督学习 | 数据训练、验证评估、Top-K 指标、版本管理 | 稳定着法预测与局面评估 |
 | 五：Alpha-Beta | Negamax、Alpha-Beta、迭代加深、TT、静态搜索、NN 排序与评估 | 固定时间内稳定搜索，优于纯策略 |
@@ -653,7 +653,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 七：自对弈 RL | Self-Play、Replay Buffer、搜索增强标签、晋级、迭代 | 形成持续迭代闭环 |
 | 八：工程优化 | C++ 搜索核心、ONNX、UCCI、模型导出、文档 | 可独立部署接入 GUI |
 
-**MVP 范围**：规则引擎、FEN/ICCS、CBL 解析、动作编码、ResNet 双头、监督学习、Alpha-Beta、NN 评估与排序、置换表、静态搜索、Elo 测试。自对弈 RL、MCTS、C++ 搜索、GPU 批量推理、ONNX、完整 UCCI 兼容留到后续。UCCI 在 Alpha-Beta 完成后尽早实现。
+**MVP 范围**：规则引擎、FEN/ICCS、CBL/PGN 解析、动作编码、ResNet 双头、监督学习、Alpha-Beta、NN 评估与排序、置换表、静态搜索、Elo 测试。自对弈 RL、MCTS、C++ 搜索、GPU 批量推理、ONNX、完整 UCCI 兼容留到后续。UCCI 在 Alpha-Beta 完成后尽早实现。
 
 ---
 
@@ -706,7 +706,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 **训练路线**：
 
 ```
-人类棋谱(CBL) → 监督学习(ResNet) → Alpha-Beta 搜索增强
+人类棋谱(CBL/PGN) → 监督学习(ResNet) → Alpha-Beta 搜索增强
 → 自对弈数据生成 → 强化学习与模型迭代 → 棋力评估与模型晋级
 ```
 
