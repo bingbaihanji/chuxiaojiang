@@ -13,6 +13,7 @@ from chuxiaojiang.core.piece import (
     BLACK_KING,
     BLACK_PAWN,
     BLACK_ROOK,
+    EMPTY,
     RED,
     RED_CANNON,
     RED_HORSE,
@@ -30,9 +31,9 @@ from chuxiaojiang.notation.iccs import (
 )
 
 # 横竖四方向：(文件增量, 行增量)
-ORTHOGONAL_STEPS: tuple[tuple[int, int], ...] = ((1, 0), (-1, 0), (0, 1), (0, -1))
+_ORTHOGONAL_STEPS: tuple[tuple[int, int], ...] = ((1, 0), (-1, 0), (0, 1), (0, -1))
 # 马的 8 个日字位移（从马位指向目标格）
-HORSE_STEPS: tuple[tuple[int, int], ...] = (
+_HORSE_STEPS: tuple[tuple[int, int], ...] = (
     (1, 2),
     (2, 1),
     (-1, 2),
@@ -80,9 +81,14 @@ def is_square_attacked(board: BoardState, square: int, by_side: int) -> bool:
 
     Returns:
         目标格是否被 by_side 攻击。
+
+    Raises:
+        ValueError: 目标格索引越界，或攻击方阵营非法。
     """
     if not 0 <= square < BOARD_SIZE:
-        raise ValueError(f"目标格索引越界: {square}")
+        raise ValueError(
+            f"目标格索引越界: {square!r}（有效范围 0..{BOARD_SIZE - 1}）"
+        )
     _validate_side(by_side)
 
     target_file = square_file(square)
@@ -94,13 +100,13 @@ def is_square_attacked(board: BoardState, square: int, by_side: int) -> bool:
     king = _KING_BY_SIDE[by_side]
 
     # 车 / 炮 / 将帅照面：沿横竖四方向扫描
-    for step_file, step_rank in ORTHOGONAL_STEPS:
+    for step_file, step_rank in _ORTHOGONAL_STEPS:
         file = target_file + step_file
         rank = target_rank + step_rank
         screen_seen = False
         while _in_board(file, rank):
             piece = squares[square_index(file, rank)]
-            if piece != 0:
+            if piece != EMPTY:
                 if not screen_seen:
                     # 第一个棋子直接挡路：车可攻击；仅纵向存在将帅照面
                     if piece == rook or (step_file == 0 and piece == king):
@@ -117,7 +123,7 @@ def is_square_attacked(board: BoardState, square: int, by_side: int) -> bool:
 
     # 马：反向枚举马位，并校验马腿（马位沿 2 格方向相邻的格）为空
     horse = _HORSE_BY_SIDE[by_side]
-    for step_file, step_rank in HORSE_STEPS:
+    for step_file, step_rank in _HORSE_STEPS:
         horse_file = target_file - step_file
         horse_rank = target_rank - step_rank
         if not _in_board(horse_file, horse_rank):
@@ -128,7 +134,7 @@ def is_square_attacked(board: BoardState, square: int, by_side: int) -> bool:
             leg_file, leg_rank = horse_file + step_file // 2, horse_rank
         else:
             leg_file, leg_rank = horse_file, horse_rank + step_rank // 2
-        if squares[square_index(leg_file, leg_rank)] == 0:
+        if squares[square_index(leg_file, leg_rank)] == EMPTY:
             return True
 
     # 兵/卒：前向来源（红兵上行、黑卒下行）与过河后的横向来源

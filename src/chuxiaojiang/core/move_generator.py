@@ -6,9 +6,13 @@
 被将军”的方式，同时覆盖将帅照面规则。
 """
 
+from collections.abc import Callable
+
 from chuxiaojiang.core.board import BoardState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.piece import (
+    BLACK,
+    EMPTY,
     RED,
     RED_ADVISOR,
     RED_CANNON,
@@ -60,7 +64,11 @@ def _in_palace(file: int, rank: int, side: int) -> bool:
     """文件/行是否位于指定一方的九宫内。"""
     if not 3 <= file <= 5:
         return False
-    return 0 <= rank <= 2 if side == RED else 7 <= rank <= 9
+    if side == RED:
+        return 0 <= rank <= 2
+    elif side == BLACK:
+        return 7 <= rank <= 9
+    return False
 
 
 def _generate_king_moves(board: BoardState, from_sq: int, side: int) -> list[Move]:
@@ -113,7 +121,7 @@ def _generate_elephant_moves(board: BoardState, from_sq: int, side: int) -> list
             continue
         eye_file = file + step_file
         eye_rank = rank + step_rank
-        if board.squares[square_index(eye_file, eye_rank)] != 0:
+        if board.squares[square_index(eye_file, eye_rank)] != EMPTY:
             continue
         to_sq = square_index(target_file, target_rank)
         if _can_land(board, to_sq, side):
@@ -136,7 +144,7 @@ def _generate_horse_moves(board: BoardState, from_sq: int, side: int) -> list[Mo
             leg_file, leg_rank = file + step_file // 2, rank
         else:
             leg_file, leg_rank = file, rank + step_rank // 2
-        if board.squares[square_index(leg_file, leg_rank)] != 0:
+        if board.squares[square_index(leg_file, leg_rank)] != EMPTY:
             continue
         to_sq = square_index(target_file, target_rank)
         if _can_land(board, to_sq, side):
@@ -155,7 +163,7 @@ def _generate_rook_moves(board: BoardState, from_sq: int, side: int) -> list[Mov
         while _in_board(target_file, target_rank):
             to_sq = square_index(target_file, target_rank)
             piece = board.squares[to_sq]
-            if piece == 0:
+            if piece == EMPTY:
                 moves.append(Move(from_sq, to_sq))
             else:
                 if piece_color(piece) == -side:
@@ -178,7 +186,7 @@ def _generate_cannon_moves(board: BoardState, from_sq: int, side: int) -> list[M
         while _in_board(target_file, target_rank):
             to_sq = square_index(target_file, target_rank)
             piece = board.squares[to_sq]
-            if piece == 0:
+            if piece == EMPTY:
                 # 炮架之后的空格不可落子（炮只能隔子吃子）
                 if not screen_seen:
                     moves.append(Move(from_sq, to_sq))
@@ -219,7 +227,7 @@ def _generate_pawn_moves(board: BoardState, from_sq: int, side: int) -> list[Mov
 
 
 # 键为棋子类型（绝对类型，红方常量即类型 1–7），与颜色无关
-_GENERATORS = {
+_GENERATORS: dict[int, Callable[[BoardState, int, int], list[Move]]] = {
     RED_KING: _generate_king_moves,
     RED_ADVISOR: _generate_advisor_moves,
     RED_ELEPHANT: _generate_elephant_moves,
