@@ -1,0 +1,6 @@
+cache-dir = "E:/pythonProject/chuxiaojiang/.uv-cache"
+
+[[index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
