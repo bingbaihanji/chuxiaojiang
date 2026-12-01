@@ -5,6 +5,14 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# 构建产物
+dist/
+build/
+*.egg-info/
+
+# 机密
+.env
+
 # 环境（下载/缓存均在项目目录内，不入库）
 .venv/
 .uv-cache/
