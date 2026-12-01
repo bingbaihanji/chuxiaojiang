@@ -102,8 +102,9 @@ BOARD_WIDTH = 9
 BOARD_HEIGHT = 10
 BOARD_SIZE = 90
 
-def square_to_index(file, rank): return rank * 9 + file
-def index_to_square(index): return index % 9, index // 9
+def square_index(file: int, rank: int) -> int: return rank * 9 + file
+def square_file(index: int) -> int: return index % 9
+def square_rank(index: int) -> int: return index // 9
 ```
 
 **棋子编码**（正负号区分颜色，简化判断）：
@@ -139,6 +140,7 @@ class UndoState:
     prev_side: int
     prev_zobrist: int
     prev_halfmove: int
+    prev_fullmove: int
 ```
 
 **Game Core 子模块**：
@@ -153,7 +155,8 @@ core/
 ├── repetition.py     # 重复局面/长将
 ├── zobrist.py        # 哈希
 ├── fen.py            # FEN 解析/序列化
-└── game_state.py     # 对局状态
+├── game_state.py     # 对局状态
+└── perft.py          # Perft 基准统计
 ```
 
 ---
@@ -609,7 +612,7 @@ chuxiaojiang/
 ```yaml
 project: {name: ChuxiaoJiang, version: 0.1.0, seed: 42}
 board: {width: 9, height: 10}
-action: {encoding: ucci_dictionary, version: 1, size: 2086, dictionary_sha256: null}
+action: {encoding: ucci_dictionary, version: 1, size: 2086, dictionary_sha256: ede978506e45e60048af6321edfc23a8ca96b3b79ec8187dc2ed9a80e212dea0}
 model:
   architecture: resnet_policy_value
   input_channels: 19

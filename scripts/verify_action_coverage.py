@@ -15,6 +15,7 @@ from chuxiaojiang.notation.iccs import mirror_index
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS_PATH = ROOT / "assets" / "action_map" / "actions.json"
+MANIFEST_PATH = ROOT / "assets" / "action_map" / "manifest.json"
 CONFIG_PATH = ROOT / "configs" / "default.yaml"
 EXPECTED_SIZE = 2086
 SEED = 42
@@ -67,16 +68,39 @@ def check_random_games(
     return len(covered_actions), total_plies
 
 
-def check_config_sha(sha256: str, failures: list[str]) -> bool:
-    """配置已填字典指纹时与其比对；为 null 时按计划打印待填充提示。"""
+def check_manifest(manifest: dict, sha256: str, failures: list[str]) -> None:
+    """校验 manifest.json 的 size 与 sha256 和 actions.json 一致。"""
+    if manifest.get("size") != EXPECTED_SIZE:
+        failures.append(
+            f"manifest.json 的 size={manifest.get('size')!r}，与冻结基线 {EXPECTED_SIZE} 不一致"
+        )
+    if manifest.get("sha256") != sha256:
+        failures.append(
+            f"manifest.json 的 sha256={manifest.get('sha256')} 与 actions.json 不一致"
+        )
+
+
+def check_config_size(manifest: dict, failures: list[str]) -> None:
+    """校验 configs/default.yaml 的 action.size 与 manifest 一致。"""
+    config = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+    configured = (config.get("action") or {}).get("size")
+    if configured != manifest.get("size"):
+        failures.append(
+            f"configs/default.yaml 的 action.size={configured!r} "
+            f"与 manifest.json 的 size={manifest.get('size')!r} 不一致"
+        )
+
+
+def check_config_sha(manifest: dict, failures: list[str]) -> bool:
+    """配置已填字典指纹时与 manifest 比对；为 null 时打印待填充提示。"""
     config = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
     configured = (config.get("action") or {}).get("dictionary_sha256")
     if configured is None:
         print("提示：configs/default.yaml 的 action.dictionary_sha256 为 null，配置级 SHA 比对跳过")
         return False
-    if str(configured) != sha256:
+    if str(configured) != manifest.get("sha256"):
         failures.append(
-            f"configs/default.yaml 的 action.dictionary_sha256={configured} 与 actions.json 不一致"
+            f"configs/default.yaml 的 action.dictionary_sha256={configured} 与 manifest.json 不一致"
         )
     return True
 
@@ -95,11 +119,20 @@ def main() -> int:
         return 1
     payload = json.loads(ACTIONS_PATH.read_text(encoding="utf-8"))
     sha256 = payload["sha256"]
+    try:
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"动作清单加载失败：{exc}")
+        return 1
     print(f"动作字典: size={codec.size} sha256={sha256}")
 
     failures: list[str] = []
     if codec.size != EXPECTED_SIZE:
         failures.append(f"动作字典 size={codec.size}，与冻结基线 {EXPECTED_SIZE} 不一致")
+
+    before = len(failures)
+    check_manifest(manifest, sha256, failures)
+    print("manifest size/SHA 一致性:", "PASS" if len(failures) == before else "FAIL")
 
     before = len(failures)
     check_all_actions(codec, failures)
@@ -113,7 +146,11 @@ def main() -> int:
     )
 
     before = len(failures)
-    compared = check_config_sha(sha256, failures)
+    check_config_size(manifest, failures)
+    print("配置 action.size 比对:", "PASS" if len(failures) == before else "FAIL")
+
+    before = len(failures)
+    compared = check_config_sha(manifest, failures)
     if not compared:
         print("配置 SHA-256 比对: SKIP（dictionary_sha256 为 null）")
     else:

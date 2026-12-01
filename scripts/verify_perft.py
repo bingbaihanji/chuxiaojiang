@@ -11,6 +11,7 @@ import time
 
 from chuxiaojiang.core.game_state import GameResult, GameState
 from chuxiaojiang.core.perft import perft
+from chuxiaojiang.core.zobrist import compute_key
 
 EXPECTED = {1: 44, 2: 1920, 3: 79666, 4: 3290240}
 MAX_PLIES = 200
@@ -54,6 +55,16 @@ def _history_restored(game: GameState) -> bool:
     )
 
 
+def _assert_zobrist(game: GameState, context: str) -> None:
+    """断言 zobrist_key 与按棋盘摆放 + 走子方重算的键一致。"""
+    board = game.board
+    expected = compute_key(board.squares, board.side_to_move)
+    assert board.zobrist_key == expected, (
+        f"{context} zobrist_key 与重算键不一致 "
+        f"(zobrist_key={board.zobrist_key!r}, compute_key={expected!r})"
+    )
+
+
 def run_perft(depth: int) -> bool:
     """逐层比对初始局面 Perft 基准，任意一层不一致返回 False。
 
@@ -80,6 +91,7 @@ def run_perft(depth: int) -> bool:
             print(f"perft({current}): FAIL 局面/历史未完全恢复{detail}", flush=True)
             ok = False
             break
+    _assert_zobrist(game, f"perft({depth}) 结束")
     return ok
 
 
@@ -117,6 +129,9 @@ def run_random_consistency(games: int, seed: int) -> bool:
 
             before = snapshot(game)
             game.make_move(move)
+            _assert_zobrist(
+                game, f"game {game_index} 走子后 (plies={plies}, move={move.iccs()})"
+            )
             if game.keys[-1] != game.board.zobrist_key:
                 print(
                     f"game {game_index}: FAIL 走子后 keys[-1] 与 zobrist_key 不一致 "
@@ -128,6 +143,9 @@ def run_random_consistency(games: int, seed: int) -> bool:
                 failed = True
                 break
             game.unmake_move()
+            _assert_zobrist(
+                game, f"game {game_index} unmake 后 (plies={plies}, move={move.iccs()})"
+            )
             diff = _first_diff(SNAPSHOT_FIELDS, before, snapshot(game))
             if diff is not None:
                 print(
@@ -140,6 +158,9 @@ def run_random_consistency(games: int, seed: int) -> bool:
                 break
 
             game.make_move(move)
+            _assert_zobrist(
+                game, f"game {game_index} 重走子后 (plies={plies}, move={move.iccs()})"
+            )
             if game.keys[-1] != game.board.zobrist_key:
                 print(
                     f"game {game_index}: FAIL 重走子后 keys[-1] 与 zobrist_key 不一致 "
