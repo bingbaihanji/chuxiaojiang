@@ -692,7 +692,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 数值计算 | NumPy |
 | 棋盘 | 一维 90 格数组 |
 | 规则引擎 | 自研 Game Core；cchess 仅隔离参考与数据辅助 |
-| 棋谱格式 | CBL / PGN（XQF 延后） |
+| 棋谱格式 | CBL / PGN（XQF/CBR 延后） |
 | 棋盘特征 | 19 通道（当前走子方视角） |
 | 动作空间 | 2086 UCCI 字典（验证覆盖后启用） |
 | 网络 | ResNet 双头（Policy + Value） |
