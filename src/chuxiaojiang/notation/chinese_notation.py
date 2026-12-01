@@ -45,7 +45,7 @@ from chuxiaojiang.notation.iccs import (
     square_rank,
 )
 
-__all__ = ["normalize_chinese_digits", "parse_chinese_move"]
+__all__ = ["parse_chinese_move"]
 
 # 棋子字 → 兵种编码。颜色由 side_to_move 决定，红黑两套字形都映射到同一兵种，
 # 因此「帅/将」「仕/士」「相/象」「兵/卒」以及繁体字均可互换使用。
@@ -80,7 +80,7 @@ _ACTION_FORWARD = "进"
 _ACTION_RETREAT = "退"
 _ACTION_SIDEWAYS = "平"
 _FORWARD_ACTION_CHARS = frozenset({_ACTION_FORWARD, "進"})
-_ACTION_CHARS = frozenset({_ACTION_FORWARD, "進", _ACTION_RETREAT, _ACTION_SIDEWAYS})
+_ACTION_CHARS = _FORWARD_ACTION_CHARS | {_ACTION_RETREAT, _ACTION_SIDEWAYS}
 
 _PREFIX_CHARS = frozenset({"前", "中", "后"})
 
@@ -106,7 +106,7 @@ def _is_digit_char(char: str) -> bool:
     return len(char) == 1 and "1" <= char <= "9"
 
 
-def normalize_chinese_digits(text: str) -> str:
+def _normalize_chinese_digits(text: str) -> str:
     """把中文数字（一…九）与全角数字（１…９）统一转换为 ASCII 数字。"""
     return text.translate(_DIGIT_TRANSLATION)
 
@@ -118,7 +118,7 @@ def _file_label(file_index: int, side: int) -> int:
 
 def _parse_notation(text: str) -> _ParsedNotation:
     """按语法切分记谱文本；不校验棋子是否存在或着法是否合法。"""
-    normalized = normalize_chinese_digits(text.strip().strip(_EDGE_CHARS))
+    normalized = _normalize_chinese_digits(text.strip().strip(_EDGE_CHARS))
     if not normalized:
         raise ValueError("记谱为空")
 
@@ -149,14 +149,19 @@ def _parse_notation(text: str) -> _ParsedNotation:
         raise ValueError(f"来源纵线非法 {source_text!r}（应为 1..9）")
     if len(argument_text) != 1 or not _is_digit_char(argument_text):
         raise ValueError(f"目标数字非法 {argument_text!r}（应为单个 1..9 数字）")
+    if not prefix and not source_text:
+        raise ValueError("缺少来源纵线或前/中/后前缀，无法定位棋子")
 
     action_char = remainder[action_position]
     if action_char == _ACTION_SIDEWAYS:
         action = 0
     elif action_char in _FORWARD_ACTION_CHARS:
         action = 1
-    else:
+    elif action_char == _ACTION_RETREAT:
         action = -1
+    else:
+        # _ACTION_CHARS 与上述分支必须保持同步，理论上不可达。
+        raise ValueError(f"无法识别的动作字 {action_char!r}")
 
     if action == 0 and piece_type_value not in _STRAIGHT_PIECE_TYPES:
         raise ValueError("斜行兵种（马/相/仕）不能使用『平』")
@@ -177,6 +182,7 @@ def _prefix_matches(
 
     前缀只在同一纵线上存在至少两枚同方同兵种棋子时生效；排序按
     “前 = 朝对方方向”：红方内部 rank 由大到小，黑方由小到大。
+    ``中`` 仅在奇数枚同线棋子时有效，取正中间一枚。
     """
     file_index = square_file(from_sq)
     ranks: list[int] = []
@@ -194,7 +200,7 @@ def _prefix_matches(
     if prefix == "后":
         return position == len(front_to_back) - 1
     if prefix == "中":
-        return len(front_to_back) >= 3 and position == len(front_to_back) // 2
+        return len(front_to_back) % 2 == 1 and position == len(front_to_back) // 2
     if _is_digit_char(prefix):
         return position == int(prefix) - 1
     return False
@@ -252,9 +258,15 @@ def _board_for_side(board: BoardState, side: int) -> BoardState:
     return copied
 
 
-def _notation_error(text: str, board: BoardState, reason: str) -> ValueError:
-    """构造带原文与局面 FEN 的解析失败异常。"""
-    return ValueError(f"无法解析中文纵线记谱 {text!r}：{reason}；局面 FEN: {serialize_fen(board)}")
+def _notation_error(
+    text: str, board: BoardState, reason: str, side_to_move: int | None = None
+) -> ValueError:
+    """构造带原文与局面 FEN 的解析失败异常；走子方不一致时补充解析视角。"""
+    message = f"无法解析中文纵线记谱 {text!r}：{reason}；局面 FEN: {serialize_fen(board)}"
+    if side_to_move is not None and board.side_to_move != side_to_move:
+        side_name = "红" if side_to_move == RED else "黑"
+        message += f"；解析走子方：{side_name}"
+    return ValueError(message)
 
 
 def parse_chinese_move(board: BoardState, side_to_move: int, text: str) -> Move:
@@ -282,7 +294,7 @@ def parse_chinese_move(board: BoardState, side_to_move: int, text: str) -> Move:
     try:
         notation = _parse_notation(text)
     except ValueError as exc:
-        raise _notation_error(text, board, str(exc)) from None
+        raise _notation_error(text, board, str(exc), side_to_move) from None
 
     # side_to_move 为权威走子方；不一致时用临时副本生成合法着法，绝不修改入参。
     view = _board_for_side(board, side_to_move)
@@ -292,10 +304,15 @@ def parse_chinese_move(board: BoardState, side_to_move: int, text: str) -> Move:
         if _move_matches(view, move, side_to_move, notation)
     ]
     if not matches:
-        raise _notation_error(text, board, "当前局面没有匹配的合法着法")
+        raise _notation_error(
+            text, board, "当前局面没有匹配的合法着法", side_to_move
+        )
     if len(matches) > 1:
         matched = ", ".join(move.iccs() for move in matches)
         raise _notation_error(
-            text, board, f"匹配到 {len(matches)} 个合法着法（{matched}），无法唯一确定"
+            text,
+            board,
+            f"匹配到 {len(matches)} 个合法着法（{matched}），无法唯一确定",
+            side_to_move,
         )
     return matches[0]
