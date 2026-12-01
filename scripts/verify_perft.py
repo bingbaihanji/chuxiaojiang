@@ -14,11 +14,53 @@ from chuxiaojiang.core.perft import perft
 
 EXPECTED = {1: 44, 2: 1920, 3: 79666, 4: 3290240}
 MAX_PLIES = 200
+BOARD_FIELDS = ("squares", "side_to_move", "halfmove_clock", "fullmove_number")
+SNAPSHOT_FIELDS = BOARD_FIELDS + (
+    "zobrist_key",
+    "len(moves)",
+    "len(keys)",
+    "len(undo_stack)",
+)
+
+
+def _first_diff(fields: tuple[str, ...], before: tuple, after: tuple) -> str | None:
+    """返回首个不一致字段的描述（字段名与旧/新值）；全部一致返回 None。"""
+    for name, old, new in zip(fields, before, after, strict=True):
+        if old != new:
+            return f"{name}: {old!r} -> {new!r}"
+    return None
+
+
+def _board_snapshot(game: GameState) -> tuple:
+    """捕获棋盘摆放、走子方与计步字段（顺序与 BOARD_FIELDS 对齐）。"""
+    board = game.board
+    return (
+        tuple(board.squares),
+        board.side_to_move,
+        board.halfmove_clock,
+        board.fullmove_number,
+    )
+
+
+def _history_restored(game: GameState) -> bool:
+    """Perft 结束后历史必须完全清空，且当前键回到唯一起始键。"""
+    return (
+        not game.moves
+        and not game.check_flags
+        and not game.mover_sides
+        and not game.undo_stack
+        and len(game.keys) == 1
+        and game.keys[0] == game.board.zobrist_key
+    )
 
 
 def run_perft(depth: int) -> bool:
-    """逐层比对初始局面 Perft 基准，任意一层不一致返回 False。"""
+    """逐层比对初始局面 Perft 基准，任意一层不一致返回 False。
+
+    每层开始前记录棋盘状态快照，结束后校验棋盘与历史完全恢复。
+    """
     game = GameState()
+    initial = _board_snapshot(game)
     ok = True
     for current in range(1, depth + 1):
         start = time.perf_counter()
@@ -32,27 +74,17 @@ def run_perft(depth: int) -> bool:
             f"{'PASS' if passed else 'FAIL'}  ({elapsed:.2f}s)",
             flush=True,
         )
-        if not _history_restored(game):
-            print(f"perft({current}): FAIL 局面/历史未完全恢复", flush=True)
+        board_diff = _first_diff(BOARD_FIELDS, initial, _board_snapshot(game))
+        if not _history_restored(game) or board_diff is not None:
+            detail = f"（{board_diff}）" if board_diff else ""
+            print(f"perft({current}): FAIL 局面/历史未完全恢复{detail}", flush=True)
             ok = False
             break
     return ok
 
 
-def _history_restored(game: GameState) -> bool:
-    """Perft 结束后局面与历史必须完全回到调用前（空历史、单一起始键）。"""
-    return (
-        not game.moves
-        and not game.check_flags
-        and not game.mover_sides
-        and not game.undo_stack
-        and len(game.keys) == 1
-        and game.keys[0] == game.board.zobrist_key
-    )
-
-
 def snapshot(game: GameState) -> tuple:
-    """捕获完整可逆状态快照，用于 unmake 后逐项比对。"""
+    """捕获完整可逆状态快照（顺序与 SNAPSHOT_FIELDS 对齐），用于 unmake 后逐项比对。"""
     board = game.board
     return (
         tuple(board.squares),
@@ -73,37 +105,56 @@ def run_random_consistency(games: int, seed: int) -> bool:
     for game_index in range(1, games + 1):
         game = GameState()
         plies = 0
+        failed = False
         while plies < MAX_PLIES:
             status = game.game_status()
             if status.result is not GameResult.ONGOING:
                 break
             moves = game.legal_moves()
-            if not moves:
-                break
+            # game_status 判定 ONGOING 蕴含存在合法着法；为空即规则层契约被破坏。
+            assert moves, "game_status 判定 ONGOING 但 legal_moves 为空"
             move = moves[rng.randrange(len(moves))]
 
             before = snapshot(game)
             game.make_move(move)
             if game.keys[-1] != game.board.zobrist_key:
-                print(f"game {game_index}: FAIL 走子后 keys[-1] 与 zobrist_key 不一致", flush=True)
+                print(
+                    f"game {game_index}: FAIL 走子后 keys[-1] 与 zobrist_key 不一致 "
+                    f"(plies={plies}, move={move.iccs()}, "
+                    f"keys[-1]={game.keys[-1]!r}, zobrist_key={game.board.zobrist_key!r})",
+                    flush=True,
+                )
                 all_ok = False
+                failed = True
                 break
             game.unmake_move()
-            if snapshot(game) != before:
-                print(f"game {game_index}: FAIL unmake 后快照与走子前不一致", flush=True)
+            diff = _first_diff(SNAPSHOT_FIELDS, before, snapshot(game))
+            if diff is not None:
+                print(
+                    f"game {game_index}: FAIL unmake 后快照与走子前不一致 "
+                    f"(plies={plies}, move={move.iccs()}, {diff})",
+                    flush=True,
+                )
                 all_ok = False
+                failed = True
                 break
 
             game.make_move(move)
             if game.keys[-1] != game.board.zobrist_key:
                 print(
-                    f"game {game_index}: FAIL 重走子后 keys[-1] 与 zobrist_key 不一致",
+                    f"game {game_index}: FAIL 重走子后 keys[-1] 与 zobrist_key 不一致 "
+                    f"(plies={plies}, move={move.iccs()}, "
+                    f"keys[-1]={game.keys[-1]!r}, zobrist_key={game.board.zobrist_key!r})",
                     flush=True,
                 )
                 all_ok = False
+                failed = True
                 break
             plies += 1
 
+        if failed:
+            # 失败后棋盘可能停在中间状态；跳过终局打印，避免掩盖原始失败。
+            continue
         status = game.game_status()
         print(
             f"game {game_index}: plies={plies} result={status.result.value} "

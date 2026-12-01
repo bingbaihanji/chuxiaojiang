@@ -5,6 +5,8 @@ from chuxiaojiang.core.game_state import GameState
 
 def perft(game: GameState, depth: int) -> int:
     """统计自当前局面起 depth 手的合法着法叶节点数；depth 0 记为 1。"""
+    if depth < 0:
+        raise ValueError(f"perft 深度不能为负: {depth!r}")
     if depth == 0:
         return 1
     moves = game.legal_moves()

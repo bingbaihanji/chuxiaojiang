@@ -2,7 +2,7 @@
 
 规则口径（与 Readme §4.1 一致，MVP）：
 - 当前局面键在历史中出现不足三次：未构成三次重复，对局继续。
-- 达到三次重复后，取当前键的首次出现下标 first 与最后出现下标 last，
+- 达到三次重复后，取当前键的首次出现下标 first 与当前末态下标 last，
   检查区间手 ``[first, last)`` 内两方的将军情况：
   - 恰有一方在区间内的每一手都是将军：该方判负（长将）；
   - 其余情况（双方均非全程将军，或双方均为全程将军）：判和。
@@ -14,13 +14,17 @@ from dataclasses import dataclass
 
 from chuxiaojiang.core.piece import BLACK, RED
 
+VERDICT_NONE = "none"
+VERDICT_DRAW = "draw"
+VERDICT_PERPETUAL_CHECK_LOSS = "perpetual_check_loss"
+
 
 @dataclass(frozen=True)
 class RepetitionVerdict:
     """重复局面判定结果。
 
-    kind 取值：``"none"`` / ``"draw"`` / ``"perpetual_check_loss"``；
-    losing_side 仅在 ``perpetual_check_loss`` 时为 +1（红）或 -1（黑），其余为 0。
+    kind 取值为 ``VERDICT_NONE`` / ``VERDICT_DRAW`` / ``VERDICT_PERPETUAL_CHECK_LOSS``；
+    losing_side 仅在长将判负时为 +1（红）或 -1（黑），其余为 0。
     """
 
     kind: str
@@ -51,22 +55,26 @@ def classify_repetition(
             "历史长度不一致："
             f"keys={len(keys)}, check_flags={len(check_flags)}, mover_sides={len(mover_sides)}"
         )
+    if keys[-1] != current_key:
+        raise ValueError(
+            f"当前局面键与历史末态不一致：keys[-1]={keys[-1]!r}, current_key={current_key!r}"
+        )
 
     occurrences = [index for index, key in enumerate(keys) if key == current_key]
     if len(occurrences) < 3:
-        return RepetitionVerdict("none")
+        return RepetitionVerdict(VERDICT_NONE)
 
     first = occurrences[0]
-    last = occurrences[-1]  # 正常调用时即末态下标 len(keys) - 1
+    last = len(keys) - 1
 
     red_all_check = _side_checks_every_ply(check_flags, mover_sides, first, last, RED)
     black_all_check = _side_checks_every_ply(check_flags, mover_sides, first, last, BLACK)
     # check_flags[i] 表示第 i 手的走子方将军，故全程将军的一方即长将方，判其负。
     if red_all_check and not black_all_check:
-        return RepetitionVerdict("perpetual_check_loss", RED)
+        return RepetitionVerdict(VERDICT_PERPETUAL_CHECK_LOSS, RED)
     if black_all_check and not red_all_check:
-        return RepetitionVerdict("perpetual_check_loss", BLACK)
-    return RepetitionVerdict("draw")
+        return RepetitionVerdict(VERDICT_PERPETUAL_CHECK_LOSS, BLACK)
+    return RepetitionVerdict(VERDICT_DRAW)
 
 
 def _side_checks_every_ply(

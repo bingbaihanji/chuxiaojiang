@@ -7,8 +7,12 @@ from chuxiaojiang.core.board import BoardState, UndoState
 from chuxiaojiang.core.fen import START_FEN, parse_fen, serialize_fen
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.move_generator import generate_legal
-from chuxiaojiang.core.piece import BLACK
-from chuxiaojiang.core.repetition import classify_repetition
+from chuxiaojiang.core.piece import BLACK, RED
+from chuxiaojiang.core.repetition import (
+    VERDICT_DRAW,
+    VERDICT_PERPETUAL_CHECK_LOSS,
+    classify_repetition,
+)
 from chuxiaojiang.core.rule_validator import is_in_check
 
 
@@ -31,7 +35,11 @@ class GameStatus:
 
 def _result_for_loser(loser: int) -> GameResult:
     """败方为 loser（+1 红 / -1 黑）时对应的胜负结果。"""
-    return GameResult.RED_WIN if loser == BLACK else GameResult.BLACK_WIN
+    if loser == RED:
+        return GameResult.BLACK_WIN
+    if loser == BLACK:
+        return GameResult.RED_WIN
+    raise ValueError(f"败方阵营非法: {loser!r}")
 
 
 class GameState:
@@ -95,9 +103,9 @@ class GameState:
         verdict = classify_repetition(
             self.keys, self.check_flags, self.mover_sides, self.board.zobrist_key
         )
-        if verdict.kind == "perpetual_check_loss":
+        if verdict.kind == VERDICT_PERPETUAL_CHECK_LOSS:
             return GameStatus(_result_for_loser(verdict.losing_side), "perpetual_check")
-        if verdict.kind == "draw":
+        if verdict.kind == VERDICT_DRAW:
             return GameStatus(GameResult.DRAW, "threefold_repetition")
         return GameStatus(GameResult.ONGOING, "")
 
