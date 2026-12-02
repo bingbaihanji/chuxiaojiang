@@ -1,0 +1,178 @@
+"""配置驱动的监督学习训练入口。"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from loguru import logger
+from torch.utils.tensorboard import SummaryWriter
+
+from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
+from chuxiaojiang.network import build_model
+from chuxiaojiang.network.model_registry import ModelRegistry
+from chuxiaojiang.training.config import load_config
+from chuxiaojiang.training.losses import LossWeights
+from chuxiaojiang.training.optimizer import build_optimizer
+from chuxiaojiang.training.scheduler import build_scheduler
+from chuxiaojiang.training.trainer import Trainer
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_DIR = ROOT / "configs"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="监督学习基线训练")
+    parser.add_argument("--data-root", type=Path, default=None)
+    parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--max-batches", type=int, default=None)
+    parser.add_argument("--val-max-batches", type=int, default=None)
+    parser.add_argument("--workers", type=int, default=None)
+    parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--no-tensorboard", action="store_true")
+    return parser.parse_args()
+
+
+def _resolve(path: Path) -> Path:
+    return path if path.is_absolute() else ROOT / path
+
+
+def _device(name: str) -> torch.device:
+    if name == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(name)
+
+
+def _load_manifest(data_root: Path) -> dict[str, Any]:
+    path = data_root / "manifest.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"数据集清单不存在: {path}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or "action_map_sha256" not in payload:
+        raise ValueError(f"数据集清单格式非法: {path}")
+    return payload
+
+
+def main() -> None:
+    args = parse_args()
+    config = load_config(CONFIG_DIR)
+    training_config = config["training"]
+    seed = int(config["project"]["seed"] if args.seed is None else args.seed)
+    data_root = _resolve(
+        Path(args.data_root)
+        if args.data_root is not None
+        else Path(config["data"]["processed_dir"])
+    )
+    epochs = int(training_config["epochs"] if args.epochs is None else args.epochs)
+    if epochs <= 0:
+        raise ValueError(f"epochs 必须为正: {epochs}")
+    batch_size = int(
+        training_config["batch_size"] if args.batch_size is None else args.batch_size
+    )
+    workers = int(training_config["workers"] if args.workers is None else args.workers)
+    device = _device(args.device)
+
+    # checkpoint 记录实际生效配置，而不是仅记录 YAML 默认值。
+    effective_config = copy.deepcopy(config)
+    effective_training = effective_config["training"]
+    effective_training["epochs"] = epochs
+    effective_training["batch_size"] = batch_size
+    effective_training["workers"] = workers
+    if args.max_batches is not None:
+        effective_training["max_batches"] = args.max_batches
+    if args.val_max_batches is not None:
+        effective_training["val_max_batches"] = args.val_max_batches
+
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    np.random.seed(seed)
+
+    train_shards = list_shards(data_root, "train")
+    val_shards = list_shards(data_root, "validation")
+    train_loader = build_dataloader(
+        train_shards,
+        batch_size=batch_size,
+        num_workers=workers,
+        shuffle=True,
+        seed=seed,
+    )
+    val_loader = build_dataloader(
+        val_shards,
+        batch_size=batch_size,
+        num_workers=workers,
+        shuffle=False,
+        seed=seed,
+    )
+
+    model = build_model(config["model"]).to(device)
+    optimizer = build_optimizer(model, training_config)
+    scheduler = build_scheduler(optimizer, training_config, epochs)
+    loss_weights = LossWeights(
+        policy=float(training_config["policy_weight"]),
+        value=float(training_config["value_weight"]),
+        tier_value_weights=(
+            float(config["data"]["value_loss_weight"]["A"]),
+            float(config["data"]["value_loss_weight"]["B"]),
+        ),
+    )
+    registry = ModelRegistry(
+        _resolve(Path(training_config["checkpoint_dir"])),
+        best_metric=str(training_config["best_metric"]),
+        best_mode=str(training_config["best_mode"]),
+    )
+    manifest = _load_manifest(data_root)
+    writer = None
+    if not args.no_tensorboard:
+        writer = SummaryWriter(
+            log_dir=str(
+                _resolve(Path(training_config["log_dir"]))
+                / str(training_config["run_name"])
+            )
+        )
+
+    trainer = Trainer(
+        model,
+        optimizer,
+        scheduler,
+        train_loader,
+        val_loader,
+        loss_weights=loss_weights,
+        model_config=config["model"],
+        training_config=effective_config,
+        registry=registry,
+        action_map_hash=str(manifest["action_map_sha256"]),
+        dataset_version=dataset_version(data_root),
+        seed=seed,
+        device=device,
+        writer=writer,
+    )
+    try:
+        history = trainer.fit(
+            epochs,
+            max_batches=args.max_batches,
+            val_max_batches=args.val_max_batches,
+        )
+    finally:
+        if writer is not None:
+            writer.close()
+
+    last = history[-1]
+    summary = {
+        "epoch": last.epoch,
+        "global_step": last.global_step,
+        "train": last.train,
+        "validation": last.validation,
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    logger.info("训练完成，best 指标: {}", registry.best_metrics())
+
+
+if __name__ == "__main__":
+    main()
