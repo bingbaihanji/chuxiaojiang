@@ -10,7 +10,7 @@ from pathlib import Path
 from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.network.onnx_evaluator import ONNXEvaluator
 from chuxiaojiang.protocol.engine import ChessEngine
-from chuxiaojiang.protocol.ucci import run_stdio
+from chuxiaojiang.protocol.ucci import configure_console, run_stdio
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.training.config import load_config
 
@@ -35,6 +35,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--hash-mb", type=int, default=None, help="置换表容量（MB）")
     parser.add_argument("--time-ms", type=int, default=None, help="默认每步时限")
     parser.add_argument("--depth", type=int, default=None, help="默认搜索深度")
+    parser.add_argument("--config-dir", type=Path, default=None, help="YAML 配置目录")
     return parser.parse_args(argv)
 
 
@@ -43,6 +44,7 @@ def _resolve(path: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
+    configure_console()
     args = parse_args(argv)
     if args.backend == "torch":
         checkpoint = _resolve(args.checkpoint or DEFAULT_CHECKPOINT)
@@ -62,7 +64,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.depth is not None and args.depth <= 0:
         raise SystemExit("--depth 必须为正")
 
-    config = load_config(ROOT / "configs")
+    config_dir = _resolve(args.config_dir) if args.config_dir is not None else ROOT / "configs"
+    config = load_config(config_dir)
     search_config = SearchConfig.from_mapping(config["search"])
     overrides = {}
     if args.hash_mb is not None:

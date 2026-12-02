@@ -116,6 +116,11 @@ class ChessEngine:
         with self._result_lock:
             return self._last_result
 
+    def get_best_move(self) -> Move | None:
+        """最近一次搜索的最佳着法；尚未搜索时为 None。"""
+        result = self.last_result
+        return result.best_move if result is not None else None
+
     @property
     def side_to_move(self) -> int:
         return self._build_game().board.side_to_move

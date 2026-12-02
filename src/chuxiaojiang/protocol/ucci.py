@@ -242,7 +242,7 @@ def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
     )
 
 
-def _configure_console() -> None:
+def configure_console() -> None:
     """Windows 控制台统一 UTF-8；UCCI 输出本身为 ASCII。"""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
@@ -256,5 +256,5 @@ def _configure_console() -> None:
 
 def run_stdio(engine: ChessEngine) -> None:
     """以标准输入/输出运行 UCCI 会话。"""
-    _configure_console()
+    configure_console()
     UcciSession(engine).run()
