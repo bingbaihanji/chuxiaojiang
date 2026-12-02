@@ -615,7 +615,7 @@ chuxiaojiang/
 ├── datasets/{raw,processed,selfplay}/
 ├── checkpoints/{latest,best,training}/
 ├── logs/
-└── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定,05-引擎接口与协议,06-Pikafish架构借鉴}.md
+└── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定,05-引擎接口与协议,06-Pikafish架构借鉴,07-beta模型与GUI接入}.md
 ```
 
 **统一评估接口**位于 `network/evaluator.py`，搜索层只依赖 Protocol，不感知 PyTorch/ONNX 细节。

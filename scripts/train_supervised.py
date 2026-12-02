@@ -44,6 +44,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=None,
+        help="覆盖 optimizer.learning_rate（微调旧模型时可降低）",
+    )
     parser.add_argument("--max-batches", type=int, default=None)
     parser.add_argument("--val-max-batches", type=int, default=None)
     parser.add_argument("--workers", type=int, default=None)
@@ -100,6 +106,11 @@ def main() -> None:
     batch_size = int(
         training_config["batch_size"] if args.batch_size is None else args.batch_size
     )
+    if args.learning_rate is not None:
+        if args.learning_rate <= 0.0:
+            raise ValueError(f"learning_rate 必须为正: {args.learning_rate}")
+        training_config = copy.deepcopy(training_config)
+        training_config["optimizer"]["learning_rate"] = args.learning_rate
     workers = int(training_config["workers"] if args.workers is None else args.workers)
     device = _device(args.device)
 
@@ -110,6 +121,8 @@ def main() -> None:
     effective_training["epochs"] = epochs
     effective_training["batch_size"] = batch_size
     effective_training["workers"] = workers
+    if args.learning_rate is not None:
+        effective_training["optimizer"]["learning_rate"] = args.learning_rate
     if args.max_batches is not None:
         effective_training["max_batches"] = args.max_batches
     if args.val_max_batches is not None:
