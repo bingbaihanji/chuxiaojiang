@@ -376,7 +376,9 @@ class Evaluator(Protocol):
 @dataclass
 class GameRecord:
     game_id: str
-    source: str
+    source: str            # 顶层目录名：专辑/赛事/五羊杯/联网/古谱/专著/残局/开局/其他
+    format: str            # "cbl" / "pgn"
+    file_path: str         # 相对 data/chessmanual 的 POSIX 路径
     initial_fen: str
     moves: list[str]
     result: str            # 1-0 / 0-1 / 1/2-1/2 / *
@@ -411,7 +413,7 @@ class TrainingSample:
 
 **数据集划分（关键）**：**先按完整棋局划分，再生成局面样本**，比例 Train 90% / Val 5% / Test 5%，避免同一盘棋前后局面泄漏。
 
-**清洗规则**：去重、过滤非法走法、过滤结果不明、保留来源、统计开局/中局/残局分布、避免单一来源占比过高。
+**清洗规则**：按内容键去重（保留已知结果 > A 层 > game_id）、过滤非法走法、过滤结果不明、保留来源、避免单一来源占比过高（开局/中局/残局分布统计列入后续阶段）。CBL 结果无法从标题显式语义/将死终局/干净尾窗关键词提取时为 `result="*"`，样本 `value_valid=0`，仅参与 policy。
 
 **数据现状**：`data/chessmanual/` 现有 149 个 CBL + 5 个 PGN（约 1.2 万局）。CBL 存在格式变体，解析器需兼容，以金标准测试集防回归。
 
@@ -424,18 +426,19 @@ class TrainingSample:
 
 按来源配额采样防止单一来源垄断；`manifest.json` 记录来源分布与分层统计。
 
-**数据增强**：180° 旋转 + 红黑互换是严格对称变换，可无损翻倍样本。动作字典须配套 `mirror(action_id)` 映射；value 随走子方视角同步处理。
+**数据增强**：180° 旋转 + 红黑互换是严格对称变换，构建期生成镜像样本、无损翻倍。动作字典须配套 `mirror(action_id)` 映射；镜像样本的当前走子方对应原局面的对手，因此 **value 取反**（`value_valid` 不变）；和棋/未知的 0 保持不变。
 
 **存储结构**：
 
 ```
 datasets/
 ├── raw/{cbl,pgn}/
-├── processed/{train,validation,test}/shard_XXXXX.npz
-└── manifest.json
+└── processed/
+    ├── {train,validation,test}/shard_XXXXX.npz
+    └── manifest.json
 ```
 
-分片字段：`features`(uint8 One-Hot)、`action_ids`、`values`、`game_ids`、`ply`。
+分片字段（9 项）：`features`(uint8 One-Hot，19 通道，通道 15/16 置 0)、`action_ids`(int32)、`values`(float32)、`value_valid`(uint8)、`tiers`(uint8)、`halfmove`(uint8)、`in_check`(uint8)、`game_ids`(Unicode)、`plies`(int32)。半回合计数与将军信息另存于 `halfmove`/`in_check`，加载时重建 `features` 通道 15/16（阶段 3 DataLoader 实现时落地）。
 
 ---
 
