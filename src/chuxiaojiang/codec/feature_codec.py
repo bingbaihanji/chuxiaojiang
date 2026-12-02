@@ -111,3 +111,54 @@ def mirror_features(features: NDArray[np.generic]) -> NDArray[np.generic]:
 
     rotated = np.rot90(array, 2, axes=(-2, -1))
     return np.take(rotated, _MIRROR_CHANNEL_ORDER, axis=-3)
+
+
+# 公开别名：训练读取分片时由 halfmove / in_check 重建这两个通道。
+HALFMOVE_CHANNEL = _HALFMOVE_CHANNEL
+CHECK_CHANNEL = _CHECK_CHANNEL
+HALFMOVE_CLAMP = _HALFMOVE_CLAMP
+
+
+def restore_feature_channels(
+    features: NDArray[np.generic],
+    halfmove: NDArray[np.generic] | np.integer,
+    in_check: NDArray[np.generic] | np.integer,
+) -> NDArray[np.float32]:
+    """把分片中置 0 的通道 15/16 由 halfmove/in_check 重建为 float32 特征。
+
+    支持 (19,10,9) 单样本与 (N,19,10,9) 批数据；通道 15 赋
+    ``min(halfmove,120)/120``（分片已截断到 0..120），通道 16 赋 0/1。
+    不修改入参。
+
+    Raises:
+        ValueError: 形状不符合 19×10×9 特征布局，或 halfmove/in_check 形状不匹配。
+    """
+    array = np.asarray(features)
+    expected = (NUM_CHANNELS, BOARD_H, BOARD_W)
+    if array.ndim == 3:
+        if array.shape != expected:
+            raise ValueError(f"特征形状应为 {expected}，实际为 {array.shape}")
+        half = np.minimum(np.asarray(halfmove, dtype=np.float32), HALFMOVE_CLAMP)
+        check = np.asarray(in_check, dtype=np.float32)
+        if half.ndim != 0 or check.ndim != 0:
+            raise ValueError("单样本特征的 halfmove/in_check 必须为标量")
+    elif array.ndim == 4:
+        if array.shape[1:] != expected:
+            raise ValueError(
+                f"特征形状应为 (N,{NUM_CHANNELS},{BOARD_H},{BOARD_W})，实际为 {array.shape}"
+            )
+        half = np.minimum(
+            np.asarray(halfmove, dtype=np.float32).reshape(-1), HALFMOVE_CLAMP
+        )
+        check = np.asarray(in_check, dtype=np.float32).reshape(-1)
+        if half.shape != (array.shape[0],) or check.shape != (array.shape[0],):
+            raise ValueError("批特征的 halfmove/in_check 长度必须与批大小一致")
+        half = half.reshape(-1, 1, 1)
+        check = check.reshape(-1, 1, 1)
+    else:
+        raise ValueError(f"特征维度应为 3 或 4，实际为 {array.ndim}")
+
+    out = array.astype(np.float32, copy=True)
+    out[..., HALFMOVE_CHANNEL, :, :] = half / HALFMOVE_CLAMP
+    out[..., CHECK_CHANNEL, :, :] = check
+    return out
