@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -47,12 +48,26 @@ def _resolve(path: Path) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
+def _configure_console() -> None:
+    """Windows 控制台/IDEA 终端统一使用 UTF-8，避免中文日志乱码。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
+
 def _run(command: list[str]) -> None:
-    print("运行:", " ".join(command))
-    subprocess.run(command, cwd=ROOT, check=True)
+    print("运行:", " ".join(command), flush=True)
+    environment = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+    subprocess.run(command, cwd=ROOT, check=True, env=environment)
 
 
 def main() -> None:
+    _configure_console()
     args = parse_args()
     config = load_config(ROOT / "configs")
     seed = int(config["project"]["seed"] if args.seed is None else args.seed)

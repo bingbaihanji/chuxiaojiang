@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -43,7 +44,20 @@ def _resolve(path: Path) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
+def _configure_console() -> None:
+    """Windows 控制台/IDEA 终端统一使用 UTF-8，避免中文日志乱码。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
+
 def main() -> None:
+    _configure_console()
     args = parse_args()
     config = load_config(ROOT / "configs")
     selfplay_config = SelfPlayConfig.from_mapping(config["selfplay"])
