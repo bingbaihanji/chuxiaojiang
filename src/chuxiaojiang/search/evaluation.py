@@ -27,12 +27,31 @@ PIECE_VALUES: dict[int, int] = {
 }
 
 
+_DEVELOPMENT_PENALTY = 15
+_KING_HOME_BONUS = 15
+_HOME_FILES = {
+    RED_ROOK: (0, 8),
+    RED_HORSE: (1, 7),
+    RED_CANNON: (1, 7),
+}
+
+
 def _position_bonus(piece: int, square: int) -> int:
     """返回棋子自身视角的位置加分（红为正、黑同值）。"""
     piece_type_id = piece_type(piece)
     file = square_file(square)
     rank = square_rank(square)
     progress = rank if piece > 0 else 9 - rank
+    own_back = 0 if piece > 0 else 9
+    if piece_type_id == RED_KING:
+        return _KING_HOME_BONUS if file == 4 and rank == own_back else 0
+    if piece_type_id in _HOME_FILES:
+        if piece_type_id == RED_CANNON:
+            home_rank = 2 if piece > 0 else 7
+        else:
+            home_rank = own_back
+        if rank == home_rank and file in _HOME_FILES[piece_type_id]:
+            return -_DEVELOPMENT_PENALTY
     if piece_type_id == RED_PAWN:
         bonus = 50 if progress >= 5 else 0
         return bonus + (10 if 3 <= file <= 5 else 0)

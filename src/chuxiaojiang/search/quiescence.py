@@ -6,12 +6,33 @@ from collections.abc import Callable
 
 from chuxiaojiang.core.board import BoardState
 from chuxiaojiang.core.game_state import GameState
+from chuxiaojiang.core.move import Move
+from chuxiaojiang.core.move_generator import generate_pseudo_legal
 from chuxiaojiang.core.rule_validator import is_in_check
 from chuxiaojiang.search.constants import INF, MATE_SCORE
 from chuxiaojiang.search.move_ordering import MoveOrderer
 from chuxiaojiang.search.time_manager import TimeManager
 
 Evaluate = Callable[[BoardState], int]
+
+
+def _legal_captures(game: GameState) -> list[Move]:
+    """仅生成/校验吃子着法，避免为静态搜索合法化全部安静着法。"""
+    board = game.board
+    squares = board.squares
+    candidates = [
+        move for move in generate_pseudo_legal(board) if squares[move.to_sq] != 0
+    ]
+    legal: list[Move] = []
+    for move in candidates:
+        undo = board.make_move_unchecked(move)
+        mover = undo.prev_side
+        try:
+            if not is_in_check(board, mover):
+                legal.append(move)
+        finally:
+            board.unmake_move_unchecked(move, undo)
+    return legal
 
 
 def quiescence(
@@ -28,22 +49,22 @@ def quiescence(
     """返回当前走子方视角分值；时间/节点超限抛 SearchAbort。"""
     time_manager.tick()
     in_check = is_in_check(game.board)
-    legal = game.legal_moves()
-    if not legal:
-        return -MATE_SCORE + ply
     if max_depth <= 0:
         return evaluate(game.board)
+    if in_check:
+        moves = game.legal_moves()
+        if not moves:
+            return -MATE_SCORE + ply
+    else:
+        moves = _legal_captures(game)
+        if not moves:
+            return evaluate(game.board)
     stand = evaluate(game.board) if not in_check else -INF
     if not in_check:
         if stand >= beta:
             return stand
         if stand > alpha:
             alpha = stand
-    moves = legal if in_check else [
-        move for move in legal if game.board.piece_at(move.to_sq) != 0
-    ]
-    if not moves:
-        return stand
     ordered = orderer.order(moves, game.board, ply=ply)
     best = stand if not in_check else -INF
     for move in ordered:
