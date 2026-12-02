@@ -548,7 +548,7 @@ candidate → 对战 current → 统计胜率与置信区间
 → 达标? YES: 更新 best_model / NO: 保留旧模型
 ```
 
-best / latest / training 三类模型分开存储，禁止直接覆盖。
+best / latest / training 三类模型分开存储，禁止直接覆盖。晋级判定入口 `scripts/run_promotion.py`（candidate vs current，≥100 局，Wilson 区间下界 >0.5 才晋级；只决策，不覆盖模型）。
 
 ---
 
