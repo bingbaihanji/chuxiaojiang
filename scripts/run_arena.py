@@ -14,7 +14,7 @@ from chuxiaojiang.evaluation.benchmark import (
     RandomPlayer,
     SearchPlayer,
 )
-from chuxiaojiang.evaluation.elo import elo_difference, normal_interval
+from chuxiaojiang.evaluation.elo import elo_difference, wilson_interval
 from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.search_engine import SearchEngine
@@ -73,7 +73,7 @@ def main() -> None:
         time_ms=args.time_ms,
         seed=args.seed,
     )
-    lower, upper = normal_interval(result.score_rate, result.games)
+    lower, upper = wilson_interval(result.score_rate, result.games)
     report = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "time_ms": args.time_ms,

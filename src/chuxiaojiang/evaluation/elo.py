@@ -26,14 +26,19 @@ def elo_difference(score: float) -> float:
     return 400.0 * math.log10(clamped / (1.0 - clamped))
 
 
-def normal_interval(score: float, trials: int, z: float = 1.96) -> tuple[float, float]:
-    """得分率正态近似置信区间，截断到 [0,1]。"""
+def wilson_interval(score: float, trials: int, z: float = 1.96) -> tuple[float, float]:
+    """得分率 Wilson 置信区间（允许和棋的半步得分，截断到 [0,1]）。"""
     if trials <= 0:
         raise ValueError(f"trials 必须为正: {trials}")
     if not 0.0 <= score <= 1.0:
         raise ValueError(f"score 必须在 [0,1]: {score}")
-    standard_error = math.sqrt(max(score * (1.0 - score), 0.0) / trials)
-    return max(0.0, score - z * standard_error), min(1.0, score + z * standard_error)
+    n = float(trials)
+    denominator = 1.0 + z * z / n
+    center = (score + z * z / (2.0 * n)) / denominator
+    margin = (z / denominator) * math.sqrt(
+        max(score * (1.0 - score) / n + z * z / (4.0 * n * n), 0.0)
+    )
+    return max(0.0, center - margin), min(1.0, center + margin)
 
 
 def update_rating(

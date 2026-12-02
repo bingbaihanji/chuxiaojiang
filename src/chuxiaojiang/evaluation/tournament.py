@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from chuxiaojiang.evaluation.arena import MatchResult, Player, run_match
-from chuxiaojiang.evaluation.elo import normal_interval
+from chuxiaojiang.evaluation.elo import wilson_interval
 
 MIN_PROMOTION_GAMES = 100
 
@@ -76,7 +76,7 @@ def decide_promotion(
         time_ms=time_ms,
         seed=seed,
     )
-    lower, upper = normal_interval(result.score_rate, games)
+    lower, upper = wilson_interval(result.score_rate, games)
     promote = lower > 0.5
     return PromotionDecision(
         promote=promote,

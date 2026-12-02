@@ -9,9 +9,9 @@ from chuxiaojiang.evaluation.benchmark import OPENING_LINES, RandomPlayer
 from chuxiaojiang.evaluation.elo import (
     elo_difference,
     expected_score,
-    normal_interval,
     score_rate,
     update_rating,
+    wilson_interval,
 )
 from chuxiaojiang.evaluation.tournament import decide_promotion
 
@@ -20,7 +20,7 @@ def _check_elo() -> None:
     assert expected_score(1500, 1500) == 0.5
     assert elo_difference(0.5) == 0.0
     assert score_rate(1, 0, 0) == 1.0
-    low, high = normal_interval(0.5, 100)
+    low, high = wilson_interval(0.5, 100)
     assert low < 0.5 < high
     assert update_rating(1500, 1500, 1.0) > 1500
     print("Elo 公式 OK")
