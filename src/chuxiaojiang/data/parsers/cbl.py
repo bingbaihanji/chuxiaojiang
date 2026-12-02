@@ -516,25 +516,30 @@ def _scan_title_result(title: str, metadata: _Metadata) -> str | None:
     """标题显式胜负语义：优先棋手姓名交叉核对，其次红/黑先胜与和棋。"""
     red, black = metadata.red_player, metadata.black_player
     if red and black:
+        er, eb = re.escape(red), re.escape(black)
         patterns = (
-            (rf"{re.escape(red)}胜{re.escape(black)}", "1-0"),
-            (rf"{re.escape(black)}胜{re.escape(red)}", "0-1"),
-            (rf"{re.escape(red)}负{re.escape(black)}", "0-1"),
-            (rf"{re.escape(black)}负{re.escape(red)}", "1-0"),
-            (rf"{re.escape(red)}\s+先和\s+{re.escape(black)}", "1/2-1/2"),
-            (rf"{re.escape(red)}和{re.escape(black)}", "1/2-1/2"),
-            (rf"{re.escape(black)}和{re.escape(red)}", "1/2-1/2"),
+            (rf"{er}\s*胜\s*{eb}", "1-0"),
+            (rf"{eb}\s*胜\s*{er}", "0-1"),
+            (rf"{er}\s*负\s*{eb}", "0-1"),
+            (rf"{eb}\s*负\s*{er}", "1-0"),
+            (rf"{er}\s*先胜\s*{eb}", "1-0"),
+            (rf"{eb}\s*先胜\s*{er}", "0-1"),
+            (rf"{er}\s*先负\s*{eb}", "0-1"),
+            (rf"{eb}\s*先负\s*{er}", "1-0"),
+            (rf"{er}\s*和\s*{eb}", "1/2-1/2"),
+            (rf"{eb}\s*和\s*{er}", "1/2-1/2"),
+            (rf"{er}\s*先和\s*{eb}", "1/2-1/2"),
+            (rf"{eb}\s*先和\s*{er}", "1/2-1/2"),
         )
-        for pattern, result in patterns:
-            if re.search(pattern, title):
-                return result
-        for text in metadata.texts:
-            match = re.search(
-                rf"{re.escape(red)}\s+(先和|先胜|先负)\s+{re.escape(black)}",
-                text,
-            )
-            if match is not None:
-                return {"先和": "1/2-1/2", "先胜": "1-0", "先负": "0-1"}[match.group(1)]
+        for text in (title, *metadata.texts):
+            for pattern, result in patterns:
+                if re.search(pattern, text):
+                    return result
+    for text in (title, *metadata.texts):
+        candidate = text.strip().strip("{}[]()（）【】").strip("。.！!")
+        match = _RESULT_LINE_RE.match(candidate)
+        if match is not None:
+            return normalize_result(match.group(1))
     for token, result in (
         ("红方胜", "1-0"), ("红先胜", "1-0"), ("红先和", "1/2-1/2"), ("红胜", "1-0"),
         ("黑方胜", "0-1"), ("黑先胜", "0-1"), ("黑先和", "1/2-1/2"), ("黑胜", "0-1"),

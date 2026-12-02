@@ -52,6 +52,8 @@ class SplitConfig:
             raise ValueError("train/validation/test 比例之和必须为 1")
         if self.max_samples_per_shard <= 0:
             raise ValueError("max_samples_per_shard 必须为正整数")
+        if self.max_samples_per_shard % 2 != 0:
+            raise ValueError("max_samples_per_shard 必须为偶数，避免镜像样本对被拆分")
 
 
 def split_thresholds(config: SplitConfig) -> tuple[int, int]:

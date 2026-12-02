@@ -432,7 +432,7 @@ class TrainingSample:
 
 ```
 datasets/
-├── raw/{cbl,pgn}/
+├── raw/{cbl,pgn}/          # 后续格式/原始数据规划目录；当前管道只写 processed
 └── processed/
     ├── {train,validation,test}/shard_XXXXX.npz
     └── manifest.json
