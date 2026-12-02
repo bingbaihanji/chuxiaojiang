@@ -508,6 +508,8 @@ class SelfPlaySample:
 
 Alpha-Beta 路线下 `policy_target` 使用搜索分数软目标或最佳着法硬目标；MCTS 路线下使用访问次数分布。两者明确区分。
 
+自对弈实现入口：`scripts/run_selfplay.py`（生成单期数据集）、`scripts/run_selfplay_iteration.py`（生成 → 候选训练 → 晋级判定闭环）、`scripts/verify_selfplay.py`（自检）；候选训练使用 `scripts/train_supervised.py --stage selfplay --init-checkpoint checkpoints/current/current.pt`，从 current 只加载权重并重置优化器。软目标以 2086 维 `policy_targets` 随 NPZ 分片保存，硬目标只保存 `action_ids`。
+
 **双研究路线共享**：棋盘规则、动作编码、特征编码、网络骨干、棋谱数据、训练数据格式、模型管理、对弈评估。搜索算法可替换而不推翻项目：
 
 - 主路线：ResNet + Alpha-Beta + Expert Iteration
@@ -609,7 +611,8 @@ chuxiaojiang/
 │   └── cli/          # train, evaluate, selfplay, convert_data, engine
 ├── native/           # CMakeLists.txt + C++ core/search/bindings
 ├── tests/{core,codec,data,network,search}/
-├── scripts/          # prepare_dataset, train_supervised, run_selfplay, run_tournament
+├── scripts/          # prepare_dataset, train_supervised, run_selfplay,
+│                     # run_selfplay_iteration, run_promotion, verify_*
 ├── datasets/{raw,processed,selfplay}/
 ├── checkpoints/{latest,best,training}/
 ├── logs/
@@ -661,7 +664,22 @@ search:
   transposition_table_mb: 256
   quiescence: true
   policy_ordering: true
-selfplay: {enabled: false, games_per_iteration: 100, replay_buffer_size: 1000000}
+selfplay:
+  enabled: false
+  games_per_iteration: 100
+  replay_buffer_size: 1000000
+  temperature_threshold: 30
+  max_plies: 120
+  time_limit_ms: 50
+  max_depth: 8
+  transposition_table_mb: 32
+  quiescence: true
+  quiescence_max_depth: 2
+  policy_ordering: true
+  target_mode: best_move          # best_move / search_score_soft
+  target_temperature_cp: 100.0
+  validation_fraction: 0.1
+  max_samples_per_shard: 50000
 evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 ```
 

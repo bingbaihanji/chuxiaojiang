@@ -38,6 +38,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--resume", type=Path, default=None)
+    parser.add_argument("--init-checkpoint", type=Path, default=None)
+    parser.add_argument("--checkpoint-dir", type=Path, default=None)
+    parser.add_argument(
+        "--stage",
+        default="supervised",
+        choices=("supervised", "selfplay", "search_enhanced"),
+    )
     parser.add_argument("--no-tensorboard", action="store_true")
     return parser.parse_args()
 
@@ -84,6 +91,7 @@ def main() -> None:
     # checkpoint 记录实际生效配置，而不是仅记录 YAML 默认值。
     effective_config = copy.deepcopy(config)
     effective_training = effective_config["training"]
+    effective_training["stage"] = args.stage
     effective_training["epochs"] = epochs
     effective_training["batch_size"] = batch_size
     effective_training["workers"] = workers
@@ -124,15 +132,39 @@ def main() -> None:
             float(config["data"]["value_loss_weight"]["B"]),
         ),
     )
+    registry_root = (
+        _resolve(args.checkpoint_dir)
+        if args.checkpoint_dir is not None
+        else _resolve(Path(training_config["checkpoint_dir"]))
+    )
+    effective_training["checkpoint_dir"] = str(registry_root)
     registry = ModelRegistry(
-        _resolve(Path(training_config["checkpoint_dir"])),
+        registry_root,
         best_metric=str(training_config["best_metric"]),
         best_mode=str(training_config["best_mode"]),
     )
     manifest = _load_manifest(data_root)
     data_version = dataset_version(data_root)
+    if args.resume is not None and args.init_checkpoint is not None:
+        raise ValueError("--resume 与 --init-checkpoint 不能同时使用")
     start_epoch = 0
     global_step = 0
+    if args.init_checkpoint is not None:
+        init_path = _resolve(args.init_checkpoint)
+        init_checkpoint = load_checkpoint(init_path, map_location=device)
+        if init_checkpoint["model_config"] != config["model"]:
+            raise ValueError("初始化 checkpoint 的模型配置与当前配置不一致")
+        if init_checkpoint["action_map_hash"] != manifest["action_map_sha256"]:
+            raise ValueError("初始化 checkpoint 的动作字典指纹不一致")
+        if int(init_checkpoint["feature_version"]) != int(manifest["feature_version"]):
+            raise ValueError("初始化 checkpoint 的特征版本与数据集不一致")
+        model.load_state_dict(init_checkpoint["model_state_dict"])
+        global_step = int(init_checkpoint["global_step"])
+        logger.info(
+            "从 {} 初始化模型权重（新数据集、优化器重置）：global_step={}",
+            init_path,
+            global_step,
+        )
     if args.resume is not None:
         resume_path = _resolve(args.resume)
         checkpoint = load_checkpoint(resume_path, map_location=device)

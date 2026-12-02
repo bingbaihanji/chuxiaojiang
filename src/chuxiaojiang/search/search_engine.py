@@ -29,6 +29,7 @@ class SearchResult:
     elapsed_ms: float
     tt_hits: int
     fallback: bool
+    move_scores: tuple[tuple[Move, int], ...] = ()
 
 
 class SearchEngine:
@@ -96,6 +97,7 @@ class SearchEngine:
             elapsed_ms=time_manager.elapsed_ms(),
             tt_hits=table.hits,
             fallback=completed_depth == 0,
+            move_scores=fallback.move_scores,
         )
 
     def _policy_scores(self, game: GameState, moves: list[Move]) -> dict[Move, float]:

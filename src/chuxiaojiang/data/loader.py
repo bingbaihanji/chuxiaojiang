@@ -89,19 +89,29 @@ class ShardIterableDataset(IterableDataset[dict[str, torch.Tensor]]):
                 tiers = data["tiers"]
                 halfmove = data["halfmove"]
                 in_check = data["in_check"]
+                policy_targets = (
+                    data["policy_targets"]
+                    if "policy_targets" in data.files
+                    else None
+                )
                 count = int(features.shape[0])
                 order = rng.permutation(count) if self._shuffle else np.arange(count)
                 for index in order:
                     rebuilt = restore_feature_channels(
                         features[index], halfmove[index], in_check[index]
                     )
-                    yield {
+                    sample = {
                         "features": torch.from_numpy(rebuilt),
                         "action_id": torch.tensor(int(action_ids[index]), dtype=torch.long),
                         "value": torch.tensor(float(values[index]), dtype=torch.float32),
                         "value_valid": torch.tensor(int(value_valid[index]), dtype=torch.long),
                         "tier": torch.tensor(int(tiers[index]), dtype=torch.long),
                     }
+                    if policy_targets is not None:
+                        sample["policy_target"] = torch.from_numpy(
+                            policy_targets[index]
+                        ).float()
+                    yield sample
 
 
 def build_dataloader(

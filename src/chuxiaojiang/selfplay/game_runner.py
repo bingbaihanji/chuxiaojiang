@@ -1,0 +1,222 @@
+"""单局自对弈：搜索选着、记录每个搜索局面的软/硬策略目标与终局价值。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+from numpy.typing import NDArray
+
+from chuxiaojiang.codec.action_codec import ActionCodec
+from chuxiaojiang.codec.feature_codec import FeatureCodec
+from chuxiaojiang.core.fen import START_FEN
+from chuxiaojiang.core.game_state import GameResult, GameState
+from chuxiaojiang.core.move import Move
+from chuxiaojiang.core.piece import BLACK, RED
+from chuxiaojiang.core.rule_validator import is_in_check
+from chuxiaojiang.data.game_record import make_game_id
+from chuxiaojiang.search.search_config import SearchConfig
+from chuxiaojiang.search.search_engine import SearchEngine, SearchResult
+from chuxiaojiang.selfplay.config import SelfPlayConfig
+from chuxiaojiang.selfplay.replay_buffer import SelfPlaySample
+
+_HALFMOVE_CLAMP = 120
+_HALFMOVE_CHANNEL = 15
+_CHECK_CHANNEL = 16
+
+
+@dataclass(frozen=True)
+class SelfPlayGame:
+    """一局自对弈的完整结果与逐手样本。"""
+
+    game_id: str
+    opening: tuple[str, ...]
+    moves: tuple[str, ...]
+    result: str
+    reason: str
+    samples: tuple[SelfPlaySample, ...]
+    plies: int
+
+    def __post_init__(self) -> None:
+        if self.plies != len(self.moves):
+            raise ValueError(
+                f"plies={self.plies} 与 moves 长度 {len(self.moves)} 不一致"
+            )
+        if self.result not in ("1-0", "0-1", "1/2-1/2"):
+            raise ValueError(f"result 非法: {self.result!r}")
+
+
+def _result_text(status_result: GameResult) -> str:
+    if status_result == GameResult.RED_WIN:
+        return "1-0"
+    if status_result == GameResult.BLACK_WIN:
+        return "0-1"
+    return "1/2-1/2"
+
+
+def _value_for_result(result: str, side: int) -> float:
+    if result == "1/2-1/2":
+        return 0.0
+    winner = RED if result == "1-0" else BLACK
+    return 1.0 if side == winner else -1.0
+
+
+class SelfPlayGameRunner:
+    """用同一搜索配置对弈并生成训练样本。
+
+    只记录搜索决策的局面；固定开局的着法不产生策略目标。目标模式为
+    ``best_move`` 时不写 policy_target，为 ``search_score_soft`` 时依据根节点
+    分值生成 2086 维分布。
+    """
+
+    def __init__(
+        self,
+        engine: SearchEngine,
+        config: SelfPlayConfig,
+        *,
+        model_version: str = "unknown",
+        run_id: str = "selfplay",
+        action_codec: ActionCodec | None = None,
+        feature_codec: FeatureCodec | None = None,
+    ) -> None:
+        self.engine = engine
+        self.config = config
+        self.model_version = str(model_version)
+        self.run_id = str(run_id)
+        self.action_codec = action_codec or ActionCodec()
+        self.feature_codec = feature_codec or FeatureCodec()
+        self.search_config = SearchConfig(
+            max_depth=config.max_depth,
+            time_limit_ms=config.time_limit_ms,
+            max_nodes=None,
+            transposition_table_mb=config.transposition_table_mb,
+            quiescence=config.quiescence,
+            quiescence_max_depth=config.quiescence_max_depth,
+            policy_ordering=config.policy_ordering,
+        )
+        self.search_config_version = (
+            f"d{config.max_depth}-t{config.time_limit_ms}-"
+            f"q{int(config.quiescence)}-qm{config.quiescence_max_depth}-"
+            f"po{int(config.policy_ordering)}"
+        )
+
+    def play(
+        self,
+        opening: tuple[str, ...] = (),
+        *,
+        game_index: int = 0,
+    ) -> SelfPlayGame:
+        """执行一局；固定开局必须合法。"""
+        game = GameState()
+        for text in opening:
+            move = Move.from_iccs(text)
+            if move not in game.legal_moves():
+                raise ValueError(f"固定开局着法非法: {text}")
+            game.make_move(move)
+
+        pending: list[SelfPlaySample] = []
+        while len(game.moves) < self.config.max_plies:
+            status = game.game_status()
+            if status.result != GameResult.ONGOING:
+                break
+            result = self.engine.search(game, self.search_config)
+            if result.best_move is None:
+                break
+            if result.best_move not in game.legal_moves():
+                raise ValueError(f"搜索返回非法着法: {result.best_move.iccs()}")
+
+            features, halfmove, in_check = self._encode(game)
+            target = self._policy_target(game, result)
+            pending.append(
+                SelfPlaySample(
+                    features=features,
+                    action_id=self.action_codec.encode(result.best_move),
+                    policy_target=target,
+                    value_target=0.0,
+                    value_valid=1,
+                    halfmove=halfmove,
+                    in_check=in_check,
+                    tier=0,
+                    game_id="pending",
+                    ply=len(game.moves),
+                    side_to_move=game.board.side_to_move,
+                    model_version=self.model_version,
+                    search_config_version=self.search_config_version,
+                )
+            )
+            game.make_move(result.best_move)
+
+        status = game.game_status()
+        if status.result == GameResult.ONGOING:
+            result_text = "1/2-1/2"
+            reason = "max_plies"
+        else:
+            result_text = _result_text(status.result)
+            reason = status.reason or "terminal"
+
+        moves = tuple(game.iccs_moves())
+        game_id = (
+            f"selfplay-{self.run_id}-{game_index:04d}-"
+            f"{make_game_id(START_FEN, list(moves), result_text)}"
+        )
+        samples = tuple(
+            replace(
+                sample,
+                game_id=game_id,
+                value_target=_value_for_result(
+                    result_text, sample.side_to_move
+                ),
+            )
+            for sample in pending
+        )
+        return SelfPlayGame(
+            game_id=game_id,
+            opening=tuple(opening),
+            moves=moves,
+            result=result_text,
+            reason=reason,
+            samples=samples,
+            plies=len(moves),
+        )
+
+    def _encode(
+        self, game: GameState
+    ) -> tuple[NDArray[np.uint8], int, int]:
+        raw = self.feature_codec.encode(game)
+        plane = (raw > 0.0).astype(np.uint8)
+        plane[_HALFMOVE_CHANNEL, :, :] = 0
+        plane[_CHECK_CHANNEL, :, :] = 0
+        halfmove = min(game.board.halfmove_clock, _HALFMOVE_CLAMP)
+        return plane, halfmove, 1 if is_in_check(game.board) else 0
+
+    def _policy_target(
+        self, game: GameState, result: SearchResult
+    ) -> NDArray[np.float32] | None:
+        if self.config.target_mode == "best_move":
+            return None
+        if result.best_move is None:
+            raise ValueError("搜索无最佳着法，无法生成软目标")
+
+        legal = game.legal_moves()
+        scores = {move: score for move, score in result.move_scores}
+        best_action = self.action_codec.encode(result.best_move)
+        target = np.zeros(self.action_codec.size, dtype=np.float32)
+
+        values = np.asarray(
+            [scores.get(move, result.score) for move in legal], dtype=np.float64
+        )
+        values -= values.max()
+        weights = np.exp(values / self.config.target_temperature_cp)
+        total = float(weights.sum())
+        if not np.isfinite(total) or total <= 0.0:
+            target[best_action] = 1.0
+            return target
+
+        weights /= total
+        for move, probability in zip(legal, weights, strict=True):
+            target[self.action_codec.encode(move)] = np.float32(probability)
+        if float(target.sum()) <= 0.0:
+            target[best_action] = 1.0
+        else:
+            target /= float(target.sum())
+        return target

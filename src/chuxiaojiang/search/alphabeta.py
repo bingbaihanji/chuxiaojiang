@@ -18,10 +18,16 @@ from chuxiaojiang.search.transposition_table import TranspositionTable, TTFlag
 
 @dataclass(frozen=True)
 class RootResult:
-    """根搜索的最终分值与此层最佳着法。"""
+    """根搜索的最终分值、此层最佳着法与各根着法分值。
+
+    ``move_scores`` 按根节点实际搜索顺序记录 ``(着法, 分值)``；由于根节点
+    beta 为无穷大，所有合法着法都会得到一次搜索结果，但非最佳着法的分值
+    可能只是 alpha-beta 上界，不能当作精确值使用。
+    """
 
     score: int
     best_move: Move | None
+    move_scores: tuple[tuple[Move, int], ...] = ()
 
 
 def search_root(
@@ -50,6 +56,7 @@ def search_root(
     beta = INF
     best = -INF
     best_move = None
+    move_scores: list[tuple[Move, int]] = []
     for move in ordered:
         time_manager.tick()
         game.make_move(move)
@@ -68,6 +75,7 @@ def search_root(
             )
         finally:
             game.unmake_move()
+        move_scores.append((move, score))
         if score > best:
             best = score
             best_move = move
@@ -77,4 +85,4 @@ def search_root(
             orderer.record_cutoff(move, 0, depth)
             break
     tt.store(key, depth, best, TTFlag.EXACT, best_move)
-    return RootResult(best, best_move)
+    return RootResult(best, best_move, tuple(move_scores))

@@ -1,0 +1,168 @@
+"""阶段 7 单期闭环：自对弈生成 → 候选训练 → 竞技场晋级判定。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+
+from chuxiaojiang.network.evaluator import TorchEvaluator
+from chuxiaojiang.selfplay.config import SelfPlayConfig
+from chuxiaojiang.selfplay.selfplay_runner import SelfPlayRunner
+from chuxiaojiang.training.config import load_config
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CURRENT = ROOT / "checkpoints" / "current" / "current.pt"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="阶段 7 自对弈单期闭环")
+    parser.add_argument("--iteration", default="001")
+    parser.add_argument("--games", type=int, default=20)
+    parser.add_argument("--time-ms", type=int, default=20)
+    parser.add_argument("--max-plies", type=int, default=60)
+    parser.add_argument("--max-depth", type=int, default=6)
+    parser.add_argument(
+        "--target-mode",
+        default="best_move",
+        choices=("best_move", "search_score_soft"),
+    )
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--device", default="cuda", choices=("cpu", "cuda"))
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--train-epochs", type=int, default=1)
+    parser.add_argument("--promotion-games", type=int, default=100)
+    parser.add_argument("--skip-promotion", action="store_true")
+    parser.add_argument("--current", type=Path, default=None)
+    return parser.parse_args()
+
+
+def _resolve(path: Path) -> Path:
+    return path if path.is_absolute() else ROOT / path
+
+
+def _run(command: list[str]) -> None:
+    print("运行:", " ".join(command))
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def main() -> None:
+    args = parse_args()
+    config = load_config(ROOT / "configs")
+    seed = int(config["project"]["seed"] if args.seed is None else args.seed)
+    current = _resolve(args.current or DEFAULT_CURRENT)
+    if not current.is_file():
+        raise SystemExit(f"缺少 current checkpoint: {current}")
+    data_dir = ROOT / "datasets" / "selfplay" / f"iteration_{args.iteration}"
+    candidate_dir = ROOT / "checkpoints" / "selfplay" / f"iteration_{args.iteration}"
+    promotion_file = (
+        ROOT / "logs" / "selfplay" / f"promotion_iteration_{args.iteration}.json"
+    )
+    if data_dir.exists() and any(data_dir.iterdir()):
+        raise SystemExit(f"自对弈数据目录非空，拒绝覆盖: {data_dir}")
+    if candidate_dir.exists() and any(candidate_dir.iterdir()):
+        raise SystemExit(f"候选模型目录非空，拒绝覆盖: {candidate_dir}")
+
+    selfplay = SelfPlayConfig.from_mapping(config["selfplay"])
+    selfplay = replace(
+        selfplay,
+        games_per_iteration=args.games,
+        time_limit_ms=args.time_ms,
+        max_plies=args.max_plies,
+        max_depth=args.max_depth,
+        target_mode=args.target_mode,
+    )
+    started = time.perf_counter()
+    evaluator = TorchEvaluator(current, device=args.device)
+    runner = SelfPlayRunner(
+        evaluator,
+        selfplay,
+        seed=seed,
+        model_version=str(current),
+        run_id=f"iteration_{args.iteration}",
+    )
+    dataset_report = runner.run(data_dir, games=args.games)
+    print(
+        "自对弈完成:",
+        json.dumps(
+            {key: value for key, value in dataset_report.items() if key != "manifest"},
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+    )
+
+    train_command = [
+        sys.executable,
+        str(ROOT / "scripts" / "train_supervised.py"),
+        "--data-root",
+        str(data_dir),
+        "--init-checkpoint",
+        str(current),
+        "--stage",
+        "selfplay",
+        "--checkpoint-dir",
+        str(candidate_dir),
+        "--epochs",
+        str(args.train_epochs),
+        "--batch-size",
+        str(args.batch_size),
+        "--workers",
+        "0",
+        "--device",
+        args.device,
+        "--seed",
+        str(seed),
+        "--no-tensorboard",
+    ]
+    _run(train_command)
+    candidate = candidate_dir / "best" / "best.pt"
+    if not candidate.is_file():
+        raise SystemExit(f"训练未生成候选模型: {candidate}")
+
+    decision: dict[str, object] | None = None
+    if not args.skip_promotion:
+        promotion_file.parent.mkdir(parents=True, exist_ok=True)
+        promotion_command = [
+            sys.executable,
+            str(ROOT / "scripts" / "run_promotion.py"),
+            "--candidate",
+            str(candidate),
+            "--current",
+            str(current),
+            "--games",
+            str(args.promotion_games),
+            "--device",
+            args.device,
+            "--mode",
+            "policy",
+            "--output",
+            str(promotion_file),
+        ]
+        _run(promotion_command)
+        decision = json.loads(promotion_file.read_text(encoding="utf-8"))
+
+    report = {
+        "iteration": args.iteration,
+        "current": str(current),
+        "candidate": str(candidate),
+        "dataset": {key: value for key, value in dataset_report.items() if key != "manifest"},
+        "dataset_manifest": str(data_dir / "manifest.json"),
+        "promotion": decision,
+        "elapsed_s": time.perf_counter() - started,
+    }
+    output = ROOT / "logs" / "selfplay" / f"iteration_{args.iteration}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+    print(f"报告: {output}")
+
+
+if __name__ == "__main__":
+    main()

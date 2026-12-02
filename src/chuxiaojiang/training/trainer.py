@@ -163,7 +163,9 @@ class Trainer:
         for step, batch in enumerate(self.train_loader):
             if max_batches is not None and step >= max_batches:
                 break
-            features, action_ids, values, valid, tiers = self._move_batch(batch)
+            features, action_ids, values, valid, tiers, policy_target = (
+                self._move_batch(batch)
+            )
             self.optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast(
                 "cuda", dtype=self.amp_dtype, enabled=self.use_amp
@@ -177,6 +179,7 @@ class Trainer:
                     valid,
                     tiers,
                     self.loss_weights,
+                    policy_targets=policy_target,
                 )
             if not torch.isfinite(loss.total):
                 raise RuntimeError(f"epoch {epoch} step {step} 出现非有限损失")
@@ -225,7 +228,9 @@ class Trainer:
             for step, batch in enumerate(self.val_loader):
                 if max_batches is not None and step >= max_batches:
                     break
-                features, action_ids, values, valid, tiers = self._move_batch(batch)
+                features, action_ids, values, valid, tiers, policy_target = (
+                    self._move_batch(batch)
+                )
                 with torch.amp.autocast(
                     "cuda", dtype=self.amp_dtype, enabled=self.use_amp
                 ):
@@ -238,6 +243,7 @@ class Trainer:
                         valid,
                         tiers,
                         self.loss_weights,
+                        policy_targets=policy_target,
                     )
                 accumulator.update(
                     policy_logits,
@@ -257,13 +263,25 @@ class Trainer:
 
     def _move_batch(
         self, batch: Mapping[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor | None,
+    ]:
         features = batch["features"].to(self.device, non_blocking=True)
         action_ids = batch["action_id"].to(self.device, non_blocking=True)
         values = batch["value"].to(self.device, non_blocking=True)
         valid = batch["value_valid"].to(self.device, non_blocking=True)
         tiers = batch["tier"].to(self.device, non_blocking=True)
-        return features, action_ids, values, valid, tiers
+        policy_target = batch.get("policy_target")
+        if policy_target is not None:
+            policy_target = policy_target.to(
+                self.device, dtype=torch.float32, non_blocking=True
+            )
+        return features, action_ids, values, valid, tiers, policy_target
 
     def _build_checkpoint(
         self,

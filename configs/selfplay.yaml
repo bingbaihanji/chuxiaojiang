@@ -5,3 +5,14 @@ selfplay:
   games_per_iteration: 100
   replay_buffer_size: 1000000
   temperature_threshold: 30
+  max_plies: 120
+  time_limit_ms: 50
+  max_depth: 8
+  transposition_table_mb: 32
+  quiescence: true
+  quiescence_max_depth: 2
+  policy_ordering: true
+  target_mode: best_move
+  target_temperature_cp: 100.0
+  validation_fraction: 0.1
+  max_samples_per_shard: 50000

@@ -43,20 +43,22 @@ def compute_loss(
     value_valid: Tensor,
     tiers: Tensor,
     weights: LossWeights,
+    policy_targets: Tensor | None = None,
 ) -> LossResult:
-    """计算监督损失。
+    """计算监督损失；``policy_targets`` 非空时用搜索软目标交叉熵。
 
     Args:
         policy_logits: (B, 2086) logits。
         values: (B,) 网络预测，当前走子方视角。
-        action_ids: (B,) 人类着法动作 ID。
+        action_ids: (B,) 硬目标动作 ID；软目标时用于 Top-K 统计。
         value_targets: (B,) 当前走子方视角标签（+1/0/-1）。
         value_valid: (B,) 0/1，结果未知样本不参与 value loss。
         tiers: (B,) 0=A / 1=B。
         weights: 损失权重与分层 value 权重。
+        policy_targets: 可选的 (B, 2086) 概率目标；非空时替代 action_ids 计算 CE。
 
     Raises:
-        ValueError: 批量维度不一致、tier 越界或输入为空。
+        ValueError: 批量维度不一致、目标形状非法、tier 越界或输入为空。
     """
     batch = policy_logits.shape[0]
     if policy_logits.ndim != 2:
@@ -77,7 +79,23 @@ def compute_loss(
     if bool((tier_index < 0).any()) or bool((tier_index >= len(weights.tier_value_weights)).any()):
         raise ValueError("tiers 含越界值，有效范围 0..1")
 
-    policy_loss = functional.cross_entropy(policy_logits, action_ids.long())
+    if policy_targets is None:
+        policy_loss = functional.cross_entropy(policy_logits, action_ids.long())
+    else:
+        if policy_targets.shape != policy_logits.shape:
+            raise ValueError(
+                "policy_targets 形状应为 "
+                f"{tuple(policy_logits.shape)}，实际为 {tuple(policy_targets.shape)}"
+            )
+        if bool((policy_targets < 0.0).any()):
+            raise ValueError("policy_targets 不得含负值")
+        sums = policy_targets.sum(dim=1)
+        # 自对弈软目标以 float16 落盘，允许极小的舍入误差。
+        if not bool(((sums - 1.0).abs() <= 1e-2).all()):
+            raise ValueError("policy_targets 每一行的和必须为 1")
+        policy_loss = functional.cross_entropy(
+            policy_logits, policy_targets.to(dtype=policy_logits.dtype)
+        )
     per_sample = (values - value_targets).pow(2)
     sample_weight = value_valid.to(dtype=values.dtype) * tier_weights[tier_index]
     denominator = sample_weight.sum()
