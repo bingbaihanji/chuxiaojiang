@@ -455,16 +455,25 @@ training:
   stage: supervised
   epochs: 100
   batch_size: 256
+  workers: 1
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
-  scheduler: {name: cosine}
+  scheduler: {name: cosine, eta_min: 0.0}
+  policy_weight: 1.0
+  value_weight: 1.0
   mixed_precision: true
   mixed_precision_dtype: bfloat16
   gradient_clip: 1.0
-  workers: 1
+  log_interval: 50
+  validation_interval: 1
   checkpoint_interval: 5
+  checkpoint_dir: checkpoints
+  log_dir: logs/tensorboard
+  run_name: supervised
+  best_metric: val_top1
+  best_mode: max
 ```
 
-监控指标：Policy/Value Loss、Top-1/3/5 准确率、Value MAE、Validation Loss。保存最优模型而非仅最后一个。人类着法准确率≠棋力。
+监控指标：Policy/Value Loss、Top-1/3/5 准确率、Value MAE、Validation Loss。每 epoch 写 latest 与 TensorBoard；`training/epoch_XXXX.pt` 按间隔留档；`best/best.pt` 仅在 `best_metric`（默认 `val_top1`）提升时晋级，旧 best 归档到 `best/archive/`，禁止直接覆盖。训练入口：`python scripts/train_supervised.py`（配置驱动，可覆盖 epochs/device 等）。人类着法准确率≠棋力。
 
 **阶段二：搜索增强训练（推荐）**
 
@@ -629,11 +638,20 @@ training:
   workers: 1
   epochs: 100
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
+  scheduler: {name: cosine, eta_min: 0.0}
   policy_weight: 1.0
   value_weight: 1.0
   mixed_precision: true
   mixed_precision_dtype: bfloat16
   gradient_clip: 1.0
+  log_interval: 50
+  validation_interval: 1
+  checkpoint_interval: 5
+  checkpoint_dir: checkpoints
+  log_dir: logs/tensorboard
+  run_name: supervised
+  best_metric: val_top1
+  best_mode: max
 search:
   algorithm: alphabeta
   max_depth: 12
