@@ -250,9 +250,12 @@ def _prepare_output(output_dir: Path) -> None:
     for split in SPLITS:
         directory = output_dir / split
         directory.mkdir(parents=True, exist_ok=True)
-        # 清理旧分片，避免历史 shard 残留污染 manifest 与复现校验。
+        # 清理旧分片与旧 manifest，避免构建失败时留下与现有分片不一致的清单。
         for stale in sorted(directory.glob("shard_*.npz")):
             stale.unlink()
+    manifest_path = output_dir / "manifest.json"
+    if manifest_path.exists():
+        manifest_path.unlink()
 
 
 def build_dataset(

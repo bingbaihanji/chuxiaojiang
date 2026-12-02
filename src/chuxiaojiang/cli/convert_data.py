@@ -13,7 +13,7 @@ from chuxiaojiang.codec.action_codec import ActionCodec
 from chuxiaojiang.codec.feature_codec import FeatureCodec
 from chuxiaojiang.data.dataset import SplitConfig, build_dataset, dedupe_records
 from chuxiaojiang.data.parsers.cbl import scan_cbl_directory
-from chuxiaojiang.data.parsers.pgn import parse_pgn_file
+from chuxiaojiang.data.parsers.pgn import PgnParseError, parse_pgn_file
 from chuxiaojiang.data.validator import filter_valid_records
 
 DEFAULT_INPUT = Path("data/chessmanual")
@@ -85,7 +85,7 @@ def _parse_records(root: Path) -> tuple[list, list[tuple[str, str]]]:
         relative = path.relative_to(root).as_posix()
         try:
             collected.extend(parse_pgn_file(path, root=root, source=_source_of(root, path)))
-        except Exception as exc:  # 解析器异常统一收集，保持流水线可继续
+        except (PgnParseError, OSError, ValueError) as exc:
             failure_list.append((relative, f"{type(exc).__name__}: {exc}"))
     return collected, failure_list
 

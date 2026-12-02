@@ -7,13 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from chuxiaojiang.codec.action_codec import ActionCodec
-from chuxiaojiang.codec.feature_codec import (
-    BOARD_H,
-    BOARD_W,
-    NUM_CHANNELS,
-    FeatureCodec,
-    mirror_features,
-)
+from chuxiaojiang.codec.feature_codec import FeatureCodec, mirror_features
 from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.piece import BLACK, RED
@@ -58,21 +52,6 @@ def _value_for(result: str, side_to_move: int) -> tuple[float, int]:
     raise ValueError(f"无法识别的对局结果: {result!r}")
 
 
-def _empty_batch() -> SampleBatch:
-    """构造零样本批次，保证空记录也有严格的 dtype/shape 契约。"""
-    return SampleBatch(
-        features=np.zeros((0, NUM_CHANNELS, BOARD_H, BOARD_W), dtype=np.uint8),
-        action_ids=np.zeros((0,), dtype=np.int32),
-        values=np.zeros((0,), dtype=np.float32),
-        value_valid=np.zeros((0,), dtype=np.uint8),
-        halfmove=np.zeros((0,), dtype=np.uint8),
-        in_check=np.zeros((0,), dtype=np.uint8),
-        tiers=np.zeros((0,), dtype=np.uint8),
-        game_ids=[],
-        plies=np.zeros((0,), dtype=np.int32),
-    )
-
-
 def build_samples(
     record: GameRecord, codec: ActionCodec, feature_codec: FeatureCodec
 ) -> SampleBatch:
@@ -96,7 +75,7 @@ def build_samples(
         raise ValueError(f"对局 {record.game_id} 的结果非法: {result!r}")
 
     if not record.moves:
-        return _empty_batch()
+        raise ValueError(f"对局 {record.game_id} 不包含着法，不能生成样本")
 
     game = GameState(record.initial_fen)
     features_list: list[np.ndarray] = []
@@ -137,7 +116,7 @@ def build_samples(
         # 因此 value 取反（和棋/未知的 0 不变），其余标签字段不变。
         features_list.append(mirror_features(plane))
         action_ids.append(mirror_id)
-        values.append(-value)
+        values.append(-value if value else 0.0)
         value_valid.append(valid)
         halfmove.append(half)
         in_check.append(check)

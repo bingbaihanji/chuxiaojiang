@@ -301,6 +301,11 @@ def main() -> int:
         check("manifest version=1", manifest_a.get("version") == 1)
         check("manifest feature_version 正确", manifest_a.get("feature_version") == FEATURE_VERSION)
         check(
+            "分片容量为偶数（镜像对不跨分片）",
+            MAX_SAMPLES_PER_SHARD % 2 == 0,
+            str(MAX_SAMPLES_PER_SHARD),
+        )
+        check(
             "manifest augmentation 正确",
             manifest_a.get("augmentation") == "rotate180_swap_color",
             str(manifest_a.get("augmentation")),
