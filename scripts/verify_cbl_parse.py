@@ -23,6 +23,8 @@ DATA_ROOT = PROJECT_ROOT / "data" / "chessmanual"
 REFERENCE_PATH = PROJECT_ROOT / "assets" / "golden" / "cbl_scan_reference.txt"
 
 KNOWN_FAILURES = {"河殇.cbl", "蕉窗逸品.cbl"}
+# 参考扫描因 zlib 失败跳过该文件；本解析按计划回退裸数据，稳定解析出 33 局。
+KNOWN_REFERENCE_DIFF = {"2012年合力杯全国象棋冠军邀请赛.cbl": 33}
 MIN_OK_FILES = 146
 MIN_TOTAL_GAMES = 12_700
 
@@ -130,6 +132,14 @@ def main() -> int:
     deterministic = first == second
 
     failed_names = {path.rsplit("/", 1)[-1] for path, _ in failures}
+    unexpected_diffs = [
+        line
+        for line in differences
+        if not any(name in line for name in KNOWN_REFERENCE_DIFF)
+    ]
+    known_counts_ok = all(
+        ours_ok.get(name) == count for name, count in KNOWN_REFERENCE_DIFF.items()
+    )
     checks = (
         ("成功文件数 >= 146", ok_files_count >= MIN_OK_FILES),
         (f"总局数 >= {MIN_TOTAL_GAMES}", total_games >= MIN_TOTAL_GAMES),
@@ -137,6 +147,8 @@ def main() -> int:
             "已知失败文件稳定失败（河殇.cbl、蕉窗逸品.cbl）",
             KNOWN_FAILURES <= failed_names,
         ),
+        ("已知参考差异文件局数稳定", known_counts_ok),
+        ("参考差异仅限已知白名单", not unexpected_diffs),
         ("参考扫描文件已解析", bool(ref_ok) and bool(ref_fail)),
         ("两次扫描统计一致", deterministic),
     )

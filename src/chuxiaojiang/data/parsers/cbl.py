@@ -58,16 +58,15 @@ _SLOT_TYPES: tuple[int, ...] = (
     7, 7, 7, 7, 7,
 )
 
-# 结果关键词按“最长优先”排列，避免 ``红胜`` 抢先匹配 ``红方胜``。
-_RESULT_KEYWORDS: tuple[str, ...] = (
-    "红方胜",
-    "黑方胜",
-    "红先胜",
-    "黑先胜",
-    "红胜",
-    "黑胜",
-    "和棋",
-    "和局",
+_RECORD_SIZE = 6
+_RECORD_COUNT_OFFSET = 4  # 记录数 u32 位于记录数组起始前 4 字节
+_ARCHIVE_DATA_OFFSET = 20
+
+# 结果行必须整行命中；含变着/评注提示词的行一律忽略，避免“和棋希望”等误判。
+_RESULT_LINE_RE = re.compile(r"^(红方胜|黑方胜|红先胜|黑先胜|红胜|黑胜|和棋|和局)$")
+_RESULT_HINT_WORDS = (
+    "如走", "可走", "希望", "胜定", "胜势", "和势", "成份", "若",
+    "如果", "假如", "则", "变着", "可以", "还是", "可能", "胜机", "和机",
 )
 
 _DATE_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -140,12 +139,10 @@ def scan_cbl_directory(root: Path) -> tuple[list[GameRecord], list[tuple[str, st
     for path in sorted(root.rglob("*.cbl")):
         relative = _relative_posix(path, root)
         parts = relative.split("/")
-        source = parts[0] if len(parts) > 1 else root.name
+        source = parts[0] if len(parts) > 1 else "其他"
         try:
             records.extend(parse_cbl_file(path, root=root, source=source))
-        except (CblParseError, ValueError) as exc:
-            # ValueError 为回放/规则层的兜底异常，统一携带相对路径后隔离，
-            # 绝不让单个文件中断整目录扫描。
+        except CblParseError as exc:
             reason = str(exc)
             if relative not in reason:
                 reason = f"{relative}: {reason}"
@@ -174,11 +171,19 @@ def _decompress_archive(data: bytes, file_path: str) -> bytes:
     if raw_size == 0 or raw_size > _MAX_RAW_SIZE:
         raise CblParseError(f"{file_path}: CBL 头部数据长度异常（{raw_size}）")
     try:
-        return zlib.decompress(data[20:])
+        raw = zlib.decompress(data[_ARCHIVE_DATA_OFFSET:])
+        if len(raw) > raw_size or len(raw) > _MAX_RAW_SIZE:
+            raise CblParseError(
+                f"{file_path}: 解压长度异常（声明 {raw_size}，实际 {len(raw)}）"
+            )
+        return raw
     except zlib.error:
-        if len(data) < raw_size + 20:
+        if len(data) < raw_size + _ARCHIVE_DATA_OFFSET:
             raise CblParseError(f"{file_path}: CBL 解压失败") from None
-        return data[20 : 20 + raw_size]
+        raw = data[_ARCHIVE_DATA_OFFSET : _ARCHIVE_DATA_OFFSET + raw_size]
+        if len(raw) != raw_size:
+            raise CblParseError(f"{file_path}: 裸数据长度异常") from None
+        return raw
 
 
 def _decode_start_board(block: bytes) -> list[int] | None:
@@ -252,11 +257,11 @@ def _read_records(raw: bytes, offset: int, count: int) -> list[_Record] | None:
     """读取并结构校验着法记录数组；不合法返回 ``None``。"""
     if count == 0 or count > _MAX_RECORDS:
         return None
-    if offset > len(raw) or count * 6 > len(raw) - offset:
+    if offset > len(raw) or count * _RECORD_SIZE > len(raw) - offset:
         return None
     records: list[_Record] = []
     for index in range(count):
-        at = offset + index * 6
+        at = offset + index * _RECORD_SIZE
         ply = raw[at] | (raw[at + 1] << 8)
         if ply == 0 or ply > _MAX_PLY:
             return None
@@ -449,12 +454,21 @@ def _extract_metadata(raw: bytes, start: int, stop: int) -> _Metadata:
 
     red_player: str | None = None
     black_player: str | None = None
-    if date_index >= 0:
+    if date_index >= 0 and date_index + 2 < len(texts):
         red_player = texts[date_index + 1]
         black_player = texts[date_index + 2]
+    elif len(texts) == 2 and all(_match_date(text) is None for text in texts):
+        red_player, black_player = texts
     elif len(texts) >= 3 and _match_date(texts[-2]) is None and _match_date(texts[-1]) is None:
-        red_player = texts[-2]
-        black_player = texts[-1]
+        red_player, black_player = texts[-2], texts[-1]
+
+    if red_player is None:
+        # 合并写法：“何顺安 先和 李义庭”。
+        for text in texts:
+            match = re.match(r"(\S+)\s+(?:先和|先胜|先负)\s+(\S+)", text)
+            if match is not None:
+                red_player, black_player = match.group(1), match.group(2)
+                break
     return _Metadata(
         date=date,
         red_player=red_player,
@@ -463,20 +477,47 @@ def _extract_metadata(raw: bytes, start: int, stop: int) -> _Metadata:
     )
 
 
-def _scan_result_keyword(texts: tuple[str, ...] | list[str]) -> str | None:
-    """在若干文本中按最长关键词优先扫描结果标签。"""
-    for text in texts:
-        for keyword in _RESULT_KEYWORDS:
-            if keyword in text:
-                return normalize_result(keyword)
+def _scan_clean_result_line(text: str) -> str | None:
+    """整行结果匹配：忽略含变着/评注提示词的行。"""
+    for line in text.splitlines():
+        candidate = line.strip().strip("{}[]()（）【】").strip("。.！!")
+        if not candidate or any(word in candidate for word in _RESULT_HINT_WORDS):
+            continue
+        match = _RESULT_LINE_RE.match(candidate)
+        if match is not None:
+            return normalize_result(match.group(1))
+    return None
+
+
+def _scan_title_result(title: str, metadata: _Metadata) -> str | None:
+    """标题显式胜负语义：优先棋手姓名交叉核对，其次红/黑先胜与和棋。"""
+    red, black = metadata.red_player, metadata.black_player
+    if red and black:
+        patterns = (
+            (rf"{re.escape(red)}胜{re.escape(black)}", "1-0"),
+            (rf"{re.escape(black)}胜{re.escape(red)}", "0-1"),
+            (rf"{re.escape(red)}负{re.escape(black)}", "0-1"),
+            (rf"{re.escape(black)}负{re.escape(red)}", "1-0"),
+            (rf"{re.escape(red)}\s+先和\s+{re.escape(black)}", "1/2-1/2"),
+            (rf"{re.escape(red)}和{re.escape(black)}", "1/2-1/2"),
+            (rf"{re.escape(black)}和{re.escape(red)}", "1/2-1/2"),
+        )
+        for pattern, result in patterns:
+            if re.search(pattern, title):
+                return result
+    for token, result in (
+        ("红方胜", "1-0"), ("红先胜", "1-0"), ("红胜", "1-0"),
+        ("黑方胜", "0-1"), ("黑先胜", "0-1"), ("黑胜", "0-1"),
+        ("和棋", "1/2-1/2"), ("和局", "1/2-1/2"),
+    ):
+        if token in title:
+            return result
     return None
 
 
 def _determine_result(game: GameState, *, title: str, metadata: _Metadata, tail: str) -> str:
-    """标题/元数据 → 记录后 1024 字节注释 → 终局将死，依次确定结果。"""
-    result = _scan_result_keyword((title, *metadata.texts))
-    if result is None:
-        result = _scan_result_keyword((tail,))
+    """标题显式语义 → 将死终局 → 干净尾窗结果 → 未知 ``*``。"""
+    result = _scan_title_result(title, metadata)
     if result is not None:
         return result
     if is_in_check(game.board):
@@ -486,7 +527,28 @@ def _determine_result(game: GameState, *, title: str, metadata: _Metadata, tail:
                 return "1-0"
             if status.result == GameResult.BLACK_WIN:
                 return "0-1"
+    result = _scan_clean_result_line(tail)
+    if result is not None:
+        return result
     return "*"
+
+
+def _find_next_game_block(raw: bytes, start: int, limit: int) -> int:
+    """返回 ``start`` 之后首个有效棋局块（32 字节起始块 + 头部）的起点。"""
+    end = min(len(raw), start + limit)
+    for offset in range(start + _START_BLOCK_SIZE, end):
+        if offset + 16 >= len(raw):
+            break
+        header = _detect_header(raw, offset)
+        if header is None:
+            continue
+        title_offset, title_length = header
+        if not _is_title(raw, title_offset, title_length):
+            continue
+        if _decode_start_board(raw[offset - _START_BLOCK_SIZE : offset]) is None:
+            continue
+        return offset - _START_BLOCK_SIZE
+    return end
 
 
 def _build_game_record(
@@ -521,8 +583,9 @@ def _build_game_record(
         return None
 
     metadata = _extract_metadata(raw, title_end, record_offset)
-    tail_start = record_offset + record_count * 6
-    tail = raw[tail_start : tail_start + _RESULT_SEARCH_WINDOW].decode("gb18030", errors="ignore")
+    tail_start = record_offset + record_count * _RECORD_SIZE
+    tail_end = _find_next_game_block(raw, tail_start, _RESULT_SEARCH_WINDOW)
+    tail = raw[tail_start:tail_end].decode("gb18030", errors="ignore")
     result = _determine_result(game, title=title, metadata=metadata, tail=tail)
     moves = [move.iccs() for move in game.moves]
     return GameRecord(
@@ -569,7 +632,7 @@ def _scan_games(raw: bytes, *, file_path: str, source: str) -> list[GameRecord]:
         for record_offset in range(title_end + 4, search_end):
             if record_offset + 16 >= search_end:
                 break
-            record_count = _read_u32(raw, record_offset - 4)
+            record_count = _read_u32(raw, record_offset - _RECORD_COUNT_OFFSET)
             record = _build_game_record(
                 raw,
                 title=title,
@@ -583,7 +646,7 @@ def _scan_games(raw: bytes, *, file_path: str, source: str) -> list[GameRecord]:
             if record is None:
                 continue
             games.append(record)
-            offset = max(title_end, record_offset + record_count * 6)
+            offset = max(title_end, record_offset + record_count * _RECORD_SIZE)
             found = True
             break
         if not found:
