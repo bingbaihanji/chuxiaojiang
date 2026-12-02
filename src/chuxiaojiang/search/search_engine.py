@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from chuxiaojiang.codec.action_codec import ActionCodec
@@ -50,8 +51,10 @@ class SearchEngine:
         self,
         game: GameState,
         config: SearchConfig | None = None,
+        *,
+        should_stop: Callable[[], bool] | None = None,
     ) -> SearchResult:
-        """搜索当前局面；超时时返回上一完整深度的最佳着法。"""
+        """搜索当前局面；超时或收到停止请求时返回上一完整深度的最佳着法。"""
         limits = config or self.default_config
         legal = game.legal_moves()
         if not legal:
@@ -61,7 +64,11 @@ class SearchEngine:
             limits.policy_ordering and self.evaluator is not None
         ) else None
 
-        time_manager = TimeManager(limits.time_limit_ms, limits.max_nodes)
+        time_manager = TimeManager(
+            limits.time_limit_ms,
+            limits.max_nodes,
+            should_stop=should_stop,
+        )
         table = TranspositionTable(limits.transposition_table_mb)
         orderer = MoveOrderer()
         fallback = RootResult(evaluate_hand(game.board), legal[0])

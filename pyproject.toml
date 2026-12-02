@@ -11,6 +11,9 @@ dependencies = [
     "tensorboard>=2.18",
 ]
 
+[project.optional-dependencies]
+onnx = ["onnx>=1.17", "onnxruntime>=1.20"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.0",
