@@ -1,0 +1,58 @@
+"""手工局面评估：子力 + 位置分，统一当前走子方视角（厘兵分）。"""
+
+from __future__ import annotations
+
+from chuxiaojiang.core.board import BoardState
+from chuxiaojiang.core.piece import (
+    RED,
+    RED_ADVISOR,
+    RED_CANNON,
+    RED_ELEPHANT,
+    RED_HORSE,
+    RED_KING,
+    RED_PAWN,
+    RED_ROOK,
+    piece_type,
+)
+from chuxiaojiang.notation.iccs import BOARD_SIZE, square_file, square_rank
+
+PIECE_VALUES: dict[int, int] = {
+    RED_KING: 6000,
+    RED_ROOK: 900,
+    RED_CANNON: 450,
+    RED_HORSE: 450,
+    RED_ADVISOR: 200,
+    RED_ELEPHANT: 200,
+    RED_PAWN: 100,
+}
+
+
+def _position_bonus(piece: int, square: int) -> int:
+    """返回棋子自身视角的位置加分（红为正、黑同值）。"""
+    piece_type_id = piece_type(piece)
+    file = square_file(square)
+    rank = square_rank(square)
+    progress = rank if piece > 0 else 9 - rank
+    if piece_type_id == RED_PAWN:
+        bonus = 50 if progress >= 5 else 0
+        return bonus + (10 if 3 <= file <= 5 else 0)
+    if piece_type_id == RED_HORSE:
+        distance = abs(file - 4) + abs(rank - 4.5)
+        return max(0, 20 - int(3 * distance))
+    if piece_type_id == RED_CANNON:
+        return 10 if 3 <= file <= 5 else 0
+    if piece_type_id == RED_ROOK:
+        return 5 if 3 <= file <= 5 else 0
+    return 0
+
+
+def evaluate(board: BoardState) -> int:
+    """当前走子方视角评估；红方为正，黑方为负。"""
+    total = 0
+    for square in range(BOARD_SIZE):
+        piece = board.squares[square]
+        if piece == 0:
+            continue
+        value = PIECE_VALUES[piece_type(piece)] + _position_bonus(piece, square)
+        total += value if piece > 0 else -value
+    return total if board.side_to_move == RED else -total
