@@ -8,17 +8,20 @@ model:
   residual_blocks: 6
   policy_size: 2086
 data:
+  processed_dir: datasets/processed
   value_loss_weight: {A: 1.0, B: 0.0}   # B 层可配置上调，建议上限 0.3
   augmentation: {rotate180_swap_color: true}
   split: {train: 0.90, validation: 0.05, test: 0.05}
 training:
   stage: supervised
   batch_size: 256
+  workers: 1
   epochs: 100
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
   policy_weight: 1.0
   value_weight: 1.0
   mixed_precision: true
+  mixed_precision_dtype: bfloat16
   gradient_clip: 1.0
 search:
   algorithm: alphabeta
