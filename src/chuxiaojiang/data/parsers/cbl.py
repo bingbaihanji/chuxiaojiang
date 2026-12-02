@@ -62,11 +62,15 @@ _RECORD_SIZE = 6
 _RECORD_COUNT_OFFSET = 4  # 记录数 u32 位于记录数组起始前 4 字节
 _ARCHIVE_DATA_OFFSET = 20
 
-# 结果行必须整行命中；含变着/评注提示词的行一律忽略，避免“和棋希望”等误判。
+# 结果行必须整行命中；变着/评注行因无法整行匹配而被自然排除。
 _RESULT_LINE_RE = re.compile(r"^(红方胜|黑方胜|红先胜|黑先胜|红胜|黑胜|和棋|和局)$")
-_RESULT_HINT_WORDS = (
-    "如走", "可走", "希望", "胜定", "胜势", "和势", "成份", "若",
-    "如果", "假如", "则", "变着", "可以", "还是", "可能", "胜机", "和机",
+# 布局/开局/残局类词用于排除“两个非日期字符串回退”时的非棋手文本（如“屏风马”）。
+_LAYOUT_WORDS = (
+    "当头炮", "屏风马", "顺炮", "列炮", "单提马", "反宫马", "仙人指路", "飞相",
+    "起马", "过宫炮", "中炮", "士角炮", "五六炮", "五七炮", "五八炮", "巡河车",
+    "河头马", "拐角马", "两头蛇", "担子炮", "龟背炮", "鸳鸯炮", "穿宫马", "单边马",
+    "边马", "边炮", "边兵", "底炮", "空心炮", "沉底炮", "重炮", "天地炮", "马后炮",
+    "双车错", "布局", "开局", "残局", "横车", "直车", "士相", "破", "局",
 )
 
 _DATE_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -423,6 +427,11 @@ def _match_date(text: str) -> str | None:
     return None
 
 
+def _looks_like_player(text: str) -> bool:
+    """粗判元数据字符串是否像棋手名（长度 2–4 且不含布局术语）。"""
+    return 2 <= len(text) <= 4 and not any(word in text for word in _LAYOUT_WORDS)
+
+
 def _extract_metadata(raw: bytes, start: int, stop: int) -> _Metadata:
     """从标题后字符串序列提取日期与棋手（第一个棋手为红方、第二个为黑方）。
 
@@ -457,9 +466,19 @@ def _extract_metadata(raw: bytes, start: int, stop: int) -> _Metadata:
     if date_index >= 0 and date_index + 2 < len(texts):
         red_player = texts[date_index + 1]
         black_player = texts[date_index + 2]
-    elif len(texts) == 2 and all(_match_date(text) is None for text in texts):
+    elif (
+        len(texts) == 2
+        and all(_match_date(text) is None for text in texts)
+        and all(_looks_like_player(text) for text in texts)
+    ):
         red_player, black_player = texts
-    elif len(texts) >= 3 and _match_date(texts[-2]) is None and _match_date(texts[-1]) is None:
+    elif (
+        len(texts) >= 3
+        and _match_date(texts[-2]) is None
+        and _match_date(texts[-1]) is None
+        and _looks_like_player(texts[-2])
+        and _looks_like_player(texts[-1])
+    ):
         red_player, black_player = texts[-2], texts[-1]
 
     if red_player is None:
@@ -478,11 +497,15 @@ def _extract_metadata(raw: bytes, start: int, stop: int) -> _Metadata:
 
 
 def _scan_clean_result_line(text: str) -> str | None:
-    """整行结果匹配：忽略含变着/评注提示词的行。"""
+    """整行结果匹配：变着/评注行因无法整行命中而被排除。"""
     for line in text.splitlines():
         candidate = line.strip().strip("{}[]()（）【】").strip("。.！!")
-        if not candidate or any(word in candidate for word in _RESULT_HINT_WORDS):
+        if not candidate:
             continue
+        if re.search(r"红方?认(负|输)", candidate):
+            return "0-1"
+        if re.search(r"黑方?认(负|输)", candidate):
+            return "1-0"
         match = _RESULT_LINE_RE.match(candidate)
         if match is not None:
             return normalize_result(match.group(1))
@@ -505,10 +528,19 @@ def _scan_title_result(title: str, metadata: _Metadata) -> str | None:
         for pattern, result in patterns:
             if re.search(pattern, title):
                 return result
+        for text in metadata.texts:
+            match = re.search(
+                rf"{re.escape(red)}\s+(先和|先胜|先负)\s+{re.escape(black)}",
+                text,
+            )
+            if match is not None:
+                return {"先和": "1/2-1/2", "先胜": "1-0", "先负": "0-1"}[match.group(1)]
     for token, result in (
-        ("红方胜", "1-0"), ("红先胜", "1-0"), ("红胜", "1-0"),
-        ("黑方胜", "0-1"), ("黑先胜", "0-1"), ("黑胜", "0-1"),
+        ("红方胜", "1-0"), ("红先胜", "1-0"), ("红先和", "1/2-1/2"), ("红胜", "1-0"),
+        ("黑方胜", "0-1"), ("黑先胜", "0-1"), ("黑先和", "1/2-1/2"), ("黑胜", "0-1"),
         ("和棋", "1/2-1/2"), ("和局", "1/2-1/2"),
+        ("红方认负", "0-1"), ("红方认输", "0-1"),
+        ("黑方认负", "1-0"), ("黑方认输", "1-0"),
     ):
         if token in title:
             return result
