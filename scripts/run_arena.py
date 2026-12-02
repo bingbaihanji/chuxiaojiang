@@ -32,19 +32,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     parser.add_argument("--opponent", default="policy", choices=("policy", "random"))
+    parser.add_argument("--checkpoint", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=None)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    if not CHECKPOINT.is_file():
-        raise SystemExit(f"缺少 checkpoint: {CHECKPOINT}")
+    checkpoint = args.checkpoint or CHECKPOINT
+    if not checkpoint.is_file():
+        raise SystemExit(f"缺少 checkpoint: {checkpoint}")
     if args.games <= 0 or args.time_ms <= 0 or args.max_plies <= 0:
         raise SystemExit("games/time-ms/max-plies 必须为正")
 
     started = time.perf_counter()
-    evaluator = TorchEvaluator(CHECKPOINT, device=args.device)
+    evaluator = TorchEvaluator(checkpoint, device=args.device)
     search_engine = SearchEngine(evaluator)
     search_player = SearchPlayer(
         search_engine,
@@ -80,6 +82,7 @@ def main() -> None:
         "max_plies": args.max_plies,
         "seed": args.seed,
         "opponent": args.opponent,
+        "checkpoint": str(checkpoint),
         "elapsed_s": time.perf_counter() - started,
         "match": result.as_dict(),
         "score_ci": [lower, upper],
