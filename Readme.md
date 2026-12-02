@@ -473,7 +473,7 @@ training:
   best_mode: max
 ```
 
-监控指标：Policy/Value Loss、Top-1/3/5 准确率、Value MAE、Validation Loss。每 epoch 写 latest 与 TensorBoard；`training/epoch_XXXX.pt` 按间隔留档；`best/best.pt` 仅在 `best_metric`（默认 `val_top1`）提升时晋级，旧 best 归档到 `best/archive/`，禁止直接覆盖。训练入口：`python scripts/train_supervised.py`（配置驱动，可覆盖 epochs/device 等）。人类着法准确率≠棋力。
+监控指标：Policy/Value Loss、Top-1/3/5 准确率、Value MAE、Validation Loss。每 epoch 写 latest 与 TensorBoard；`training/epoch_XXXX.pt` 按间隔留档；`best/best.pt` 仅在 `best_metric`（默认 `val_top1`）提升时晋级，旧 best 归档到 `best/archive/`，禁止直接覆盖。训练入口：`python scripts/train_supervised.py`（配置驱动，可覆盖 epochs/device 等；中断后用 `--resume checkpoints/training/epoch_XXXX.pt` 续训）。人类着法准确率≠棋力。
 
 **阶段二：搜索增强训练（推荐）**
 
