@@ -89,6 +89,9 @@ def normalize_result(text: str) -> str:
 
 
 def make_game_id(initial_fen: str, moves: list[str], result: str) -> str:
-    """按内容生成稳定 20 字符 id；同内容且同结果跨来源得到同一 id（去重另用忽略 result 的内容键）。"""
+    """按内容生成稳定 20 字符 id。
+
+    同内容且同结果跨来源得到同一 id；去重另用忽略 result 的内容键。
+    """
     payload = "\n".join((initial_fen, " ".join(moves), result))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:_GAME_ID_HEX_LENGTH]
