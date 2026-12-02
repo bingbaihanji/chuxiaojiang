@@ -79,3 +79,35 @@ class FeatureCodec:
                 features[channel, square_rank(view_square), square_file(view_square)] = 1.0
 
         return features
+
+
+# 镜像后的通道排列：0–6（己方）与 7–13（对方）互换，14/15/16 保持，17/18 随棋盘旋转。
+_MIRROR_CHANNEL_ORDER = np.array(
+    [7, 8, 9, 10, 11, 12, 13, 0, 1, 2, 3, 4, 5, 6, 14, 15, 16, 17, 18], dtype=np.intp
+)
+
+
+def mirror_features(features: NDArray[np.generic]) -> NDArray[np.generic]:
+    """对 (19,10,9) 或 (N,19,10,9) 特征做 180° 旋转 + 红黑互换。
+
+    通道轴为 -3；棋盘坐标先经 ``rot90`` 旋转 180°，再交换通道 0–6 与 7–13，
+    通道 14/15/16 保持，通道 17/18（上一步起点/终点）随棋盘旋转。
+    输入输出 dtype 一致，不修改入参，返回新数组。
+
+    Raises:
+        ValueError: 输入维度或形状不符合 19×10×9 特征布局。
+    """
+    array = np.asarray(features)
+    expected_tail = (NUM_CHANNELS, BOARD_H, BOARD_W)
+    if array.ndim == 3:
+        if array.shape != expected_tail:
+            raise ValueError(f"特征形状应为 {expected_tail}，实际为 {array.shape}")
+    elif array.ndim == 4:
+        if array.shape[1:] != expected_tail:
+            expected = f"(N,{NUM_CHANNELS},{BOARD_H},{BOARD_W})"
+            raise ValueError(f"特征形状应为 {expected}，实际为 {array.shape}")
+    else:
+        raise ValueError(f"特征维度应为 3 或 4，实际为 {array.ndim}：shape={array.shape}")
+
+    rotated = np.rot90(array, 2, axes=(-2, -1))
+    return np.take(rotated, _MIRROR_CHANNEL_ORDER, axis=-3)
