@@ -8,11 +8,11 @@ from typing import Any
 
 import yaml
 
-CONFIG_FILES = ("default.yaml", "model.yaml", "training.yaml")
+CONFIG_FILES = ("default.yaml", "model.yaml", "training.yaml", "search.yaml")
 
 
 def load_config(config_dir: Path | None = None) -> dict[str, Any]:
-    """按 default → model → training 顺序加载，后加载文件的顶层键整段替换前值。
+    """按 default → model → training → search 顺序加载，后加载文件顶层键整段替换前值。
 
     Raises:
         FileNotFoundError: 任一配置文件缺失。

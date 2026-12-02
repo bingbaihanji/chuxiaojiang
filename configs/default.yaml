@@ -36,8 +36,10 @@ search:
   algorithm: alphabeta
   max_depth: 12
   time_limit_ms: 3000
+  max_nodes: 0
   transposition_table_mb: 256
   quiescence: true
+  quiescence_max_depth: 4
   policy_ordering: true
 selfplay: {enabled: false, games_per_iteration: 100, replay_buffer_size: 1000000}
 evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
