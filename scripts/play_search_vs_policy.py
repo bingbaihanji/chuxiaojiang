@@ -95,7 +95,7 @@ def main() -> None:
     search_config = SearchConfig(
         max_depth=12,
         time_limit_ms=args.time_ms,
-        max_nodes=0,
+        max_nodes=None,
         transposition_table_mb=64,
         quiescence=True,
         quiescence_max_depth=2,
