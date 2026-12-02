@@ -45,7 +45,7 @@ from chuxiaojiang.notation.iccs import (
     square_rank,
 )
 
-__all__ = ["parse_chinese_move"]
+__all__ = ["format_chinese_move", "format_round_move", "parse_chinese_move"]
 
 # 棋子字 → 兵种编码。颜色由 side_to_move 决定，红黑两套字形都映射到同一兵种，
 # 因此「帅/将」「仕/士」「相/象」「兵/卒」以及繁体字均可互换使用。
@@ -67,6 +67,30 @@ _PIECE_CHARS: dict[str, int] = {
     "兵": RED_PAWN,
     "卒": RED_PAWN,
 }
+
+# 生成中文记谱时按走子方选择字形；黑方使用阿拉伯数字记纵线/步数。
+_SIDE_PIECE_CHARS: dict[int, dict[int, str]] = {
+    RED: {
+        RED_KING: "帅",
+        RED_ADVISOR: "仕",
+        RED_ELEPHANT: "相",
+        RED_HORSE: "马",
+        RED_ROOK: "车",
+        RED_CANNON: "炮",
+        RED_PAWN: "兵",
+    },
+    BLACK: {
+        RED_KING: "将",
+        RED_ADVISOR: "士",
+        RED_ELEPHANT: "象",
+        RED_HORSE: "马",
+        RED_ROOK: "车",
+        RED_CANNON: "炮",
+        RED_PAWN: "卒",
+    },
+}
+
+_CN_DIGITS = "一二三四五六七八九"
 
 # 中文数字、全角数字 → ASCII 数字；半角数字由 translate 原样保留。
 _DIGIT_TRANSLATION = str.maketrans(
@@ -316,3 +340,118 @@ def parse_chinese_move(board: BoardState, side_to_move: int, text: str) -> Move:
             side_to_move,
         )
     return matches[0]
+
+
+def _chinese_number(value: int) -> str:
+    """1..999 → 中文数字，用于回合序号；超出范围退回阿拉伯数字。"""
+    if not 1 <= value <= 999:
+        return str(value)
+    if value < 10:
+        return _CN_DIGITS[value - 1]
+    if value == 10:
+        return "十"
+    if value < 20:
+        return "十" + _CN_DIGITS[value - 11]
+    if value < 100:
+        tens, ones = divmod(value, 10)
+        return _CN_DIGITS[tens - 1] + "十" + (_CN_DIGITS[ones - 1] if ones else "")
+    hundreds, remainder = divmod(value, 100)
+    prefix = _CN_DIGITS[hundreds - 1] + "百"
+    if remainder == 0:
+        return prefix
+    if remainder < 10:
+        return prefix + "零" + _CN_DIGITS[remainder - 1]
+    return prefix + _chinese_number(remainder)
+
+
+def _side_number(value: int, side: int) -> str:
+    """红方用中文数字，黑方用阿拉伯数字。"""
+    return _chinese_number(value) if side == RED else str(value)
+
+
+def _same_file_positions(
+    board: BoardState, side: int, piece_type_value: int, file_index: int
+) -> list[int]:
+    """返回同一纵线上同方同兵种的 rank 列表，前 = 朝对方方向。"""
+    ranks = [
+        rank
+        for rank in range(BOARD_RANKS)
+        if piece_color(board.piece_at(square_index(file_index, rank))) == side
+        and piece_type(board.piece_at(square_index(file_index, rank))) == piece_type_value
+    ]
+    return sorted(ranks, reverse=(side == RED))
+
+
+def _source_text(
+    board: BoardState,
+    side: int,
+    piece_type_value: int,
+    move: Move,
+) -> tuple[str, bool]:
+    """生成来源文本；第二项表示是否为前/中/后前缀（前缀放在棋子字前）。"""
+    from_file = square_file(move.from_sq)
+    positions = _same_file_positions(board, side, piece_type_value, from_file)
+    if len(positions) == 1:
+        return _side_number(_file_label(from_file, side), side), False
+    position = positions.index(square_rank(move.from_sq))
+    if len(positions) == 2:
+        return ("前" if position == 0 else "后"), True
+    if len(positions) == 3:
+        return ("前", "中", "后")[position], True
+    if position == 0:
+        return "前", True
+    if position == len(positions) - 1:
+        return "后", True
+    return _side_number(position + 1, side), True
+
+
+def format_chinese_move(board: BoardState, side_to_move: int, move: Move) -> str:
+    """把一个合法着法格式化为中文纵线记谱。
+
+    红方使用中文数字与中文棋子字，黑方使用阿拉伯数字与黑方棋子字；同纵线
+    同兵种多子时按前/中/后或序号消歧。函数只读 ``board``，不修改棋盘。
+
+    Raises:
+        ValueError: 走子方非法、起点无子、棋子不属于走子方，或着法几何非法。
+    """
+    if side_to_move not in (RED, BLACK):
+        raise ValueError(f"非法走子方: {side_to_move!r}")
+    piece = board.piece_at(move.from_sq)
+    if piece == 0:
+        raise ValueError(f"着法起点无棋子: {move.iccs()}")
+    if piece_color(piece) != side_to_move:
+        raise ValueError(f"棋子不属于走子方: {move.iccs()}")
+    piece_type_value = piece_type(piece)
+    piece_char = _SIDE_PIECE_CHARS[side_to_move][piece_type_value]
+
+    from_rank = square_rank(move.from_sq)
+    to_file = square_file(move.to_sq)
+    to_rank = square_rank(move.to_sq)
+    source, is_prefix = _source_text(board, side_to_move, piece_type_value, move)
+    piece_and_source = (
+        f"{source}{piece_char}" if is_prefix else f"{piece_char}{source}"
+    )
+
+    if piece_type_value in _STRAIGHT_PIECE_TYPES:
+        if to_rank == from_rank:
+            action = _ACTION_SIDEWAYS
+            argument = _file_label(to_file, side_to_move)
+        else:
+            forward = to_rank > from_rank if side_to_move == RED else to_rank < from_rank
+            action = _ACTION_FORWARD if forward else _ACTION_RETREAT
+            argument = abs(to_rank - from_rank)
+    else:
+        if to_rank == from_rank:
+            raise ValueError(f"斜行兵种着法不得同行: {move.iccs()}")
+        forward = to_rank > from_rank if side_to_move == RED else to_rank < from_rank
+        action = _ACTION_FORWARD if forward else _ACTION_RETREAT
+        argument = _file_label(to_file, side_to_move)
+
+    return f"{piece_and_source}{action}{_side_number(argument, side_to_move)}"
+
+
+def format_round_move(round_number: int, side: int, notation: str) -> str:
+    """格式化为控制台回合行；红方带回合号，黑方缩进。"""
+    if side == RED:
+        return f"第{_chinese_number(round_number)}回合: 红: {notation}"
+    return f"          黑: {notation}"

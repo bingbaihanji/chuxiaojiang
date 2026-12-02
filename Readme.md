@@ -508,7 +508,7 @@ class SelfPlaySample:
 
 Alpha-Beta 路线下 `policy_target` 使用搜索分数软目标或最佳着法硬目标；MCTS 路线下使用访问次数分布。两者明确区分。
 
-自对弈实现入口：`scripts/run_selfplay.py`（生成单期数据集）、`scripts/run_selfplay_iteration.py`（生成 → 候选训练 → 晋级判定闭环）、`scripts/verify_selfplay.py`（自检）；候选训练使用 `scripts/train_supervised.py --stage selfplay --init-checkpoint checkpoints/current/current.pt`，从 current 只加载权重并重置优化器。软目标以 2086 维 `policy_targets` 随 NPZ 分片保存，硬目标只保存 `action_ids`。IDEA 可直接运行 `.run/自对弈闭环.run.xml`（项目 SDK、`PYTHONUNBUFFERED=1`，控制台逐局输出进度）。
+自对弈实现入口：`scripts/run_selfplay.py`（生成单期数据集）、`scripts/run_selfplay_iteration.py`（生成 → 候选训练 → 晋级判定闭环）、`scripts/verify_selfplay.py`（自检）；候选训练使用 `scripts/train_supervised.py --stage selfplay --init-checkpoint checkpoints/current/current.pt`，从 current 只加载权重并重置优化器。软目标以 2086 维 `policy_targets` 随 NPZ 分片保存，硬目标只保存 `action_ids`。IDEA 可直接运行 `.run/自对弈闭环.run.xml`（项目 SDK、`PYTHONUNBUFFERED=1`、UTF-8 控制台）。`configs/selfplay.yaml` 的 `log_moves: true` 会按回合输出中文记谱，例如 `第一回合: 红: 炮八平五` / `          黑: 马2进3`。
 
 **双研究路线共享**：棋盘规则、动作编码、特征编码、网络骨干、棋谱数据、训练数据格式、模型管理、对弈评估。搜索算法可替换而不推翻项目：
 
@@ -678,6 +678,7 @@ selfplay:
   policy_ordering: true
   target_mode: best_move          # best_move / search_score_soft
   target_temperature_cp: 100.0
+  log_moves: true
   validation_fraction: 0.1
   max_samples_per_shard: 50000
 evaluation: {enabled: true, games: 100, time_limit_ms: 3000}

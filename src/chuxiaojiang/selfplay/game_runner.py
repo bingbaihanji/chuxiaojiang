@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 import numpy as np
+from loguru import logger
 from numpy.typing import NDArray
 
 from chuxiaojiang.codec.action_codec import ActionCodec
@@ -15,6 +16,7 @@ from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.piece import BLACK, RED
 from chuxiaojiang.core.rule_validator import is_in_check
 from chuxiaojiang.data.game_record import make_game_id
+from chuxiaojiang.notation.chinese_notation import format_chinese_move, format_round_move
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.search_engine import SearchEngine, SearchResult
 from chuxiaojiang.selfplay.config import SelfPlayConfig
@@ -99,6 +101,7 @@ class SelfPlayGameRunner:
             f"q{int(config.quiescence)}-qm{config.quiescence_max_depth}-"
             f"po{int(config.policy_ordering)}"
         )
+        self._pending_red: tuple[int, str] | None = None
 
     def play(
         self,
@@ -108,10 +111,12 @@ class SelfPlayGameRunner:
     ) -> SelfPlayGame:
         """执行一局；固定开局必须合法。"""
         game = GameState()
+        self._pending_red = None
         for text in opening:
             move = Move.from_iccs(text)
             if move not in game.legal_moves():
                 raise ValueError(f"固定开局着法非法: {text}")
+            self._record_move(game, move)
             game.make_move(move)
 
         pending: list[SelfPlaySample] = []
@@ -144,8 +149,10 @@ class SelfPlayGameRunner:
                     search_config_version=self.search_config_version,
                 )
             )
+            self._record_move(game, result.best_move)
             game.make_move(result.best_move)
 
+        self._flush_move_log()
         status = game.game_status()
         if status.result == GameResult.ONGOING:
             result_text = "1/2-1/2"
@@ -178,6 +185,39 @@ class SelfPlayGameRunner:
             samples=samples,
             plies=len(moves),
         )
+
+    def _record_move(self, game: GameState, move: Move) -> None:
+        """按回合缓存红方记谱，黑方落子后成对输出中文记谱。"""
+        if not self.config.log_moves:
+            return
+        side = game.board.side_to_move
+        round_number = len(game.moves) // 2 + 1
+        notation = format_chinese_move(game.board, side, move)
+        if side == RED:
+            self._pending_red = (round_number, notation)
+            return
+        if self._pending_red is None:
+            logger.info("第{}回合: 黑: {}", round_number, notation)
+            return
+        pending_round, red_notation = self._pending_red
+        if pending_round != round_number:
+            logger.info("{}", format_round_move(pending_round, RED, red_notation))
+            logger.info("第{}回合: 黑: {}", round_number, notation)
+        else:
+            logger.info(
+                "{}\n{}",
+                format_round_move(round_number, RED, red_notation),
+                format_round_move(round_number, BLACK, notation),
+            )
+        self._pending_red = None
+
+    def _flush_move_log(self) -> None:
+        """输出只有红方着法的最后半回合（例如红方将死）。"""
+        if self._pending_red is None:
+            return
+        round_number, notation = self._pending_red
+        logger.info("{}", format_round_move(round_number, RED, notation))
+        self._pending_red = None
 
     def _encode(
         self, game: GameState

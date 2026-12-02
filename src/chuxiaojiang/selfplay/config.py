@@ -26,6 +26,7 @@ class SelfPlayConfig:
     policy_ordering: bool = True
     target_mode: str = "best_move"
     target_temperature_cp: float = 100.0
+    log_moves: bool = True
     validation_fraction: float = 0.1
     max_samples_per_shard: int = 50_000
 
@@ -103,6 +104,7 @@ class SelfPlayConfig:
             target_temperature_cp=float(
                 section.get("target_temperature_cp", defaults.target_temperature_cp)
             ),
+            log_moves=bool(section.get("log_moves", defaults.log_moves)),
             validation_fraction=float(
                 section.get("validation_fraction", defaults.validation_fraction)
             ),

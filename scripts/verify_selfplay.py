@@ -7,9 +7,16 @@ from pathlib import Path
 
 import torch
 
-from chuxiaojiang.core.fen import START_FEN
+from chuxiaojiang.core.fen import START_FEN, parse_fen
 from chuxiaojiang.core.game_state import GameState
+from chuxiaojiang.core.move import Move
+from chuxiaojiang.core.move_generator import generate_legal
 from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
+from chuxiaojiang.notation.chinese_notation import (
+    format_chinese_move,
+    format_round_move,
+    parse_chinese_move,
+)
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.search_engine import SearchEngine
 from chuxiaojiang.selfplay.config import SelfPlayConfig
@@ -37,6 +44,28 @@ def _check_root_scores() -> None:
     assert len(result.move_scores) == len(game.legal_moves()) == 44
     assert result.best_move in {move for move, _score in result.move_scores}
     print(f"根节点分值 OK：{len(result.move_scores)} 个着法")
+
+
+def _check_chinese_notation() -> None:
+    game = GameState(START_FEN)
+    red = Move.from_iccs("b2e2")
+    assert format_chinese_move(game.board, game.board.side_to_move, red) == "炮八平五"
+    assert parse_chinese_move(game.board, game.board.side_to_move, "炮八平五") == red
+    game.make_move(red)
+    black = Move.from_iccs("b9c7")
+    assert format_chinese_move(game.board, game.board.side_to_move, black) == "马2进3"
+    assert parse_chinese_move(game.board, game.board.side_to_move, "马2进3") == black
+    assert format_round_move(1, 1, "炮八平五") == "第一回合: 红: 炮八平五"
+    assert format_round_move(1, -1, "马2进3") == "          黑: 马2进3"
+
+    # 同纵线同兵种两子必须用前/后消歧，并能被解析回原着法。
+    board = parse_fen("3k5/9/9/9/9/9/R8/9/9/R3K4 w - - 0 1")
+    for text in ("a0a2", "a3a2"):
+        move = Move.from_iccs(text)
+        assert move in generate_legal(board)
+        notation = format_chinese_move(board, board.side_to_move, move)
+        assert parse_chinese_move(board, board.side_to_move, notation) == move
+    print("中文记谱 OK")
 
 
 def _consume(directory: Path) -> dict[str, int]:
@@ -129,6 +158,7 @@ def _check_soft_loss() -> None:
 
 
 def main() -> None:
+    _check_chinese_notation()
     _check_root_scores()
     _check_generation("best_move")
     _check_generation("search_score_soft")
