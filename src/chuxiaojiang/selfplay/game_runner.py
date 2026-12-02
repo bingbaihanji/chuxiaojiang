@@ -102,11 +102,14 @@ class SelfPlayGameRunner:
             quiescence=config.quiescence,
             quiescence_max_depth=config.quiescence_max_depth,
             policy_ordering=config.policy_ordering,
+            evaluation_backend=config.evaluation_backend,
+            # 自对弈需要完整的根节点分值用于软目标与开局探索采样。
+            full_root_scores=True,
         )
         self.search_config_version = (
             f"d{config.max_depth}-t{config.time_limit_ms}-"
             f"q{int(config.quiescence)}-qm{config.quiescence_max_depth}-"
-            f"po{int(config.policy_ordering)}"
+            f"po{int(config.policy_ordering)}-ev{config.evaluation_backend}"
         )
         self._pending_red: tuple[int, str] | None = None
 
@@ -117,6 +120,7 @@ class SelfPlayGameRunner:
         game_index: int = 0,
     ) -> SelfPlayGame:
         """执行一局；固定开局必须合法。"""
+        self.engine.clear()
         game = GameState()
         self._pending_red = None
         for text in opening:
@@ -174,6 +178,7 @@ class SelfPlayGameRunner:
             f"selfplay-{self.run_id}-{game_index:04d}-"
             f"{make_game_id(START_FEN, list(moves), result_text)}"
         )
+        truncated = reason == "max_plies"
         samples = tuple(
             replace(
                 sample,
@@ -181,6 +186,8 @@ class SelfPlayGameRunner:
                 value_target=_value_for_result(
                     result_text, sample.side_to_move
                 ),
+                # 截断对局没有真实胜负，value 标签不可信；保留 0 但标记无效。
+                value_valid=0 if truncated else sample.value_valid,
             )
             for sample in pending
         )

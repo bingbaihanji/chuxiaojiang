@@ -48,6 +48,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--promotion-random-openings", type=int, default=0)
     parser.add_argument("--skip-promotion", action="store_true")
     parser.add_argument("--current", type=Path, default=None)
+    parser.add_argument(
+        "--extra-data-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="候选训练时额外混合的数据集目录，可重复（监督棋谱或历史自对弈）",
+    )
     return parser.parse_args()
 
 
@@ -152,6 +159,8 @@ def main() -> None:
         str(seed),
         "--no-tensorboard",
     ]
+    for extra_root in args.extra_data_root:
+        train_command.extend(["--extra-data-root", str(_resolve(extra_root))])
     _run(train_command)
     candidate = candidate_dir / "best" / "best.pt"
     if not candidate.is_file():

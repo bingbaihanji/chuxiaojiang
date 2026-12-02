@@ -1,10 +1,14 @@
-"""递归 Negamax + Alpha-Beta 核心。"""
+"""递归 Negamax + Alpha-Beta 核心。
+
+非首个着法先用零窗口试探，只有得分落入 (alpha, beta) 才用完整窗口重搜，
+即 PVS（Principal Variation Search）。零窗口试探的分值只是边界，不能作为
+精确根节点分值使用。
+"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from chuxiaojiang.core.board import BoardState
 from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.repetition import (
     VERDICT_DRAW,
@@ -18,7 +22,7 @@ from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.time_manager import TimeManager
 from chuxiaojiang.search.transposition_table import TranspositionTable, TTFlag
 
-Evaluate = Callable[[BoardState], int]
+Evaluate = Callable[[GameState], int]
 
 
 def negamax(
@@ -58,7 +62,7 @@ def negamax(
                 max_depth=config.quiescence_max_depth,
             )
         legal = game.legal_moves()
-        return evaluate(game.board) if legal else -MATE_SCORE + ply
+        return evaluate(game) if legal else -MATE_SCORE + ply
 
     key = game.board.zobrist_key
     entry = tt.probe(key)
@@ -78,21 +82,49 @@ def negamax(
     alpha_orig = alpha
     best = -INF
     best_move = None
-    for move in ordered:
+    for index, move in enumerate(ordered):
         game.make_move(move)
         try:
-            score = -negamax(
-                game,
-                depth - 1,
-                -beta,
-                -alpha,
-                evaluate=evaluate,
-                orderer=orderer,
-                tt=tt,
-                time_manager=time_manager,
-                config=config,
-                ply=ply + 1,
-            )
+            if index == 0:
+                score = -negamax(
+                    game,
+                    depth - 1,
+                    -beta,
+                    -alpha,
+                    evaluate=evaluate,
+                    orderer=orderer,
+                    tt=tt,
+                    time_manager=time_manager,
+                    config=config,
+                    ply=ply + 1,
+                )
+            else:
+                score = -negamax(
+                    game,
+                    depth - 1,
+                    -alpha - 1,
+                    -alpha,
+                    evaluate=evaluate,
+                    orderer=orderer,
+                    tt=tt,
+                    time_manager=time_manager,
+                    config=config,
+                    ply=ply + 1,
+                )
+                if alpha < score < beta:
+                    # 零窗口试探落入窗口内，必须用完整窗口确认精确值。
+                    score = -negamax(
+                        game,
+                        depth - 1,
+                        -beta,
+                        -alpha,
+                        evaluate=evaluate,
+                        orderer=orderer,
+                        tt=tt,
+                        time_manager=time_manager,
+                        config=config,
+                        ply=ply + 1,
+                    )
         finally:
             game.unmake_move()
         if score > best:

@@ -40,6 +40,18 @@ def dataset_version(processed_dir: Path) -> str:
     return f"v{payload['version']}-{digest}"
 
 
+def combined_dataset_version(processed_dirs: Sequence[Path]) -> str:
+    """多数据集混合训练版本；按传入顺序聚合各 manifest 版本。"""
+    directories = [Path(path) for path in processed_dirs]
+    if not directories:
+        raise ValueError("数据集目录不能为空")
+    if len(directories) == 1:
+        return dataset_version(directories[0])
+    versions = [dataset_version(directory) for directory in directories]
+    digest = hashlib.sha256("\n".join(versions).encode("utf-8")).hexdigest()
+    return f"multi-{digest}"
+
+
 class ShardIterableDataset(IterableDataset[dict[str, torch.Tensor]]):
     """逐分片流式读取；每个 worker 负责分片子集，单次内存约一个分片。
 
@@ -114,6 +126,46 @@ class ShardIterableDataset(IterableDataset[dict[str, torch.Tensor]]):
                     yield sample
 
 
+def collate_samples(samples: Sequence[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
+    """把硬目标与软目标样本统一成一个 batch。
+
+    单数据集内部目标类型一致，默认 collate 即可；混合监督数据（硬目标）与
+    自对弈数据（软目标）时，同一 batch 可能同时出现两种样本。这里把缺失
+    ``policy_target`` 的硬目标样本展开为 one-hot，保证训练损失始终能收到
+    一个完整的 2086 维目标矩阵。
+    """
+    if not samples:
+        raise ValueError("不能收集空 batch")
+    batch = {
+        "features": torch.stack([sample["features"] for sample in samples]),
+        "action_id": torch.stack([sample["action_id"] for sample in samples]),
+        "value": torch.stack([sample["value"] for sample in samples]),
+        "value_valid": torch.stack([sample["value_valid"] for sample in samples]),
+        "tier": torch.stack([sample["tier"] for sample in samples]),
+    }
+    soft_targets = [
+        sample["policy_target"] for sample in samples if "policy_target" in sample
+    ]
+    if soft_targets:
+        policy_size = int(soft_targets[0].numel())
+        for target in soft_targets:
+            if target.numel() != policy_size:
+                raise ValueError("同一 batch 的软目标维度不一致")
+        target_matrix = torch.zeros(
+            (len(samples), policy_size), dtype=torch.float32
+        )
+        for index, sample in enumerate(samples):
+            if "policy_target" in sample:
+                target_matrix[index] = sample["policy_target"]
+            else:
+                action = int(sample["action_id"])
+                if not 0 <= action < policy_size:
+                    raise ValueError(f"硬目标 action_id 越界: {action}")
+                target_matrix[index, action] = 1.0
+        batch["policy_target"] = target_matrix
+    return batch
+
+
 def build_dataloader(
     shards: Sequence[Path],
     *,
@@ -138,4 +190,5 @@ def build_dataloader(
         num_workers=num_workers,
         pin_memory=pin_memory,
         drop_last=drop_last,
+        collate_fn=collate_samples,
     )

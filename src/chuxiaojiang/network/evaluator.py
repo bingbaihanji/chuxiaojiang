@@ -40,6 +40,14 @@ class Evaluator(Protocol):
         """
         ...
 
+    def evaluate_value(self, features: NDArray[np.float32]) -> float:
+        """只返回当前走子方视角 value，不计算 legal_actions 上的 policy。
+
+        搜索叶子评估只需 value；实现方可以走比 :meth:`evaluate` 更短的前向，
+        但仍须返回 [-1, 1] 且与 :meth:`evaluate` 的 value 语义一致。
+        """
+        ...
+
 
 class TorchEvaluator:
     """PyTorch PolicyValueNet 评估器；按最后一行合法动作做 softmax。"""
@@ -94,8 +102,20 @@ class TorchEvaluator:
         torch = self._torch
         inputs = torch.as_tensor(array, dtype=torch.float32, device=self.device).unsqueeze(0)
         actions = torch.as_tensor(legal_actions, dtype=torch.long, device=self.device)
-        with torch.no_grad():
+        with torch.inference_mode():
             logits, value = self.model(inputs)
             legal_logits = logits[0].index_select(0, actions)
             policy = torch.softmax(legal_logits, dim=0)
         return policy.cpu().numpy().astype(np.float32), float(value.item())
+
+    def evaluate_value(self, features: NDArray[np.float32]) -> float:
+        """只走 backbone + value 头，跳过 policy 头以降低搜索叶子开销。"""
+        array = np.asarray(features, dtype=np.float32)
+        expected = (self._channels, self._board_h, self._board_w)
+        if array.shape != expected:
+            raise ValueError(f"特征形状应为 {expected}，实际为 {array.shape}")
+        torch = self._torch
+        inputs = torch.as_tensor(array, dtype=torch.float32, device=self.device).unsqueeze(0)
+        with torch.inference_mode():
+            value = self.model.value_only(inputs)
+        return float(value.item())

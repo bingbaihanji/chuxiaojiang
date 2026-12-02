@@ -91,8 +91,12 @@ def _check_go_parser() -> None:
     depth_only = _parse_go("go depth 3", side_to_move=1)
     assert depth_only.depth == 3
     assert depth_only.use_default_time is False
-    clocks = _parse_go("go wtime 500 btime 900", side_to_move=-1)
-    assert clocks.time_ms == 900
+    clocks = _parse_go(
+        "go wtime 60000 btime 90000 winc 100 binc 100 movestogo 10",
+        side_to_move=-1,
+    )
+    assert clocks.time_ms is not None and clocks.soft_time_ms is not None
+    assert clocks.soft_time_ms <= clocks.time_ms
     assert clocks.use_default_time is False
     infinite = _parse_go("go infinite", side_to_move=1)
     assert infinite.infinite is True

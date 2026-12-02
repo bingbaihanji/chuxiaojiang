@@ -11,7 +11,12 @@ from chuxiaojiang.core.fen import START_FEN, parse_fen
 from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.move_generator import generate_legal
-from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
+from chuxiaojiang.data.loader import (
+    build_dataloader,
+    collate_samples,
+    dataset_version,
+    list_shards,
+)
 from chuxiaojiang.evaluation.benchmark import build_random_openings, random_opening
 from chuxiaojiang.notation.chinese_notation import (
     format_chinese_move,
@@ -99,7 +104,10 @@ def _consume(directory: Path) -> dict[str, int]:
         for batch in loader:
             samples += int(batch["features"].shape[0])
             assert batch["features"].shape[1:] == (19, 10, 9)
-            assert int(batch["value_valid"].sum()) == batch["value"].shape[0]
+            assert batch["value_valid"].shape == batch["value"].shape
+            assert bool(
+                ((batch["value_valid"] == 0) | (batch["value_valid"] == 1)).all()
+            )
             if "policy_target" in batch:
                 assert torch.allclose(
                     batch["policy_target"].sum(dim=1),
@@ -148,6 +156,32 @@ def _check_generation(target_mode: str) -> None:
         )
 
 
+def _check_mixed_collate() -> None:
+    shape = (19, 10, 9)
+    hard = {
+        "features": torch.zeros(shape),
+        "action_id": torch.tensor(7, dtype=torch.long),
+        "value": torch.tensor(1.0),
+        "value_valid": torch.tensor(1, dtype=torch.long),
+        "tier": torch.tensor(0, dtype=torch.long),
+    }
+    soft_target = torch.zeros(2086)
+    soft_target[8] = 0.25
+    soft_target[9] = 0.75
+    soft = {
+        **hard,
+        "action_id": torch.tensor(8, dtype=torch.long),
+        "policy_target": soft_target,
+    }
+    batch = collate_samples([hard, soft])
+    assert batch["policy_target"].shape == (2, 2086)
+    assert torch.allclose(
+        batch["policy_target"].sum(dim=1), torch.ones(2), atol=1e-6
+    )
+    assert float(batch["policy_target"][0, 7]) == 1.0
+    print("混合目标 collate OK")
+
+
 def _check_soft_loss() -> None:
     logits = torch.randn(2, 2086, requires_grad=True)
     target = torch.zeros(2, 2086)
@@ -178,6 +212,7 @@ def main() -> None:
     _check_root_scores()
     _check_generation("best_move")
     _check_generation("search_score_soft")
+    _check_mixed_collate()
     _check_soft_loss()
     print("SelfPlay PASS")
 

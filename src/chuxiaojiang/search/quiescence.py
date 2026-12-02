@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from chuxiaojiang.core.board import BoardState
 from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.move_generator import generate_pseudo_legal
@@ -13,7 +12,7 @@ from chuxiaojiang.search.constants import INF, MATE_SCORE
 from chuxiaojiang.search.move_ordering import MoveOrderer
 from chuxiaojiang.search.time_manager import TimeManager
 
-Evaluate = Callable[[BoardState], int]
+Evaluate = Callable[[GameState], int]
 
 
 def _legal_captures(game: GameState) -> list[Move]:
@@ -50,7 +49,7 @@ def quiescence(
     time_manager.tick()
     in_check = is_in_check(game.board)
     if max_depth <= 0:
-        return evaluate(game.board)
+        return evaluate(game)
     if in_check:
         moves = game.legal_moves()
         if not moves:
@@ -58,8 +57,8 @@ def quiescence(
     else:
         moves = _legal_captures(game)
         if not moves:
-            return evaluate(game.board)
-    stand = evaluate(game.board) if not in_check else -INF
+            return evaluate(game)
+    stand = evaluate(game) if not in_check else -INF
     if not in_check:
         if stand >= beta:
             return stand

@@ -302,7 +302,7 @@ L_reg    = Σ θ²
 | 置换表 (Zobrist) | 必须 |
 | 着法排序 | 必须 |
 | 静态搜索 (Quiescence) | 必须 |
-| PVS | 后续 |
+| PVS + 窄窗口 | 已完成（Python） |
 | Null Move / LMR | 后续 |
 | MCTS | 研究分支 |
 
@@ -316,7 +316,9 @@ Eval(s) = α·Eval_NN(s) + (1-α)·Eval_Hand(s)
 
 传统评估含棋子价值、位置、过河兵、将帅安全、机动性、子力协调、威胁关系。`α` 初始 0.7，通过实验确定。网络与手工评估都必须统一为当前走子方视角。
 
-**验证顺序**：先用手工评估验证搜索正确性 → NN 仅做着法排序 → 混合评估接入 → C++ 迁移。Python 阶段 NN 逐节点推理会大幅压低 NPS，搜索正确性未验证前不接入 NN 评估。
+当前 `SearchConfig.evaluation_backend` 只提供 `handcrafted` 与 `network` 两种互斥后端，α 混合尚未接线；`network` 默认关闭，避免未校准 value 压低自对弈生成速度。
+
+**验证顺序**：先用手工评估验证搜索正确性 → NN 仅做着法排序 → 可选 NN 叶子评估（已接线，默认关闭）→ 混合评估（后续）→ C++ 迁移。
 
 **着法排序优先级**：
 
@@ -325,20 +327,9 @@ TT Best Move → Winning Captures → Checking Moves
 → NN Policy → Killer Moves → History Heuristic → Others
 ```
 
-**置换表**：
+**置换表**：由 `SearchEngine` 跨多次搜索持有，避免每步新开表；当前按 key 直接映射、同 key 深层优先，尚未引入 generation 淘汰/hashfull。需继续处理哈希冲突、Mate 距离归一化、多局面隔离与长期内存上限。
 
-```python
-@dataclass(slots=True)
-class TTEntry:
-    key: int
-    depth: int
-    score: int
-    flag: int          # EXACT / LOWER / UPPER
-    best_move: int
-    generation: int
-```
-
-需处理哈希冲突、深度校验、Mate 距离归一化、替换策略、多局面隔离。
+**搜索增强（2026-12-02 已落地）**：PVS、深度 3 起的 aspiration window、软/硬时间分层（`search/time_control.py`）、可选网络叶子评估（`search/leaf_evaluator.py`，value-only 前向 + LRU 缓存）。自对弈通过 `full_root_scores=True` 保留完整根节点分值，不启用根节点窄窗口。默认仍用手工评估。
 
 **静态搜索**：叶节点仅扩展吃子、应将等强制着法，设最大延伸深度防失控。
 
@@ -351,6 +342,7 @@ class TTEntry:
 | 进阶 | 搜索调度器批量 GPU 推理 |
 | 高性能 | C++ 搜索 + 独立推理服务 |
 
+Pikafish 的 NNUE 增量累加器是推理优化的上限方向，但其完整特征/网络/训练管线尚未引入；当前用“value-only 前向 + 静态评估缓存”做等价架构位，详见 `docs/06-Pikafish架构借鉴.md`。
 Alpha-Beta 深度优先，天然难批量；若需大量 GPU 批处理，应评估 MCTS 而非牺牲剪枝效率。
 
 **统一评估接口**（搜索层只依赖此 Protocol）：
@@ -360,6 +352,9 @@ class Evaluator(Protocol):
     def evaluate(self, features: np.ndarray,
                  legal_actions: list[int]) -> tuple[np.ndarray, float]:
         """returns: (policy 归一化概率, 当前走子方视角 value)"""
+
+    def evaluate_value(self, features: np.ndarray) -> float:
+        """只返回当前走子方视角 value，供搜索叶子评估复用"""
 ```
 
 实现可替换为 `TorchEvaluator / ONNXEvaluator / RandomEvaluator / MockEvaluator`。
@@ -569,7 +564,7 @@ External GUI → UCCI Adapter → Engine API
 
 **核心命令**：`ucci / isready / setoption / position / go / stop / quit / ponderhit / banmoves / id / ucciok / bestmove`。具体兼容范围以 UCCI 规范与目标 GUI 实测为准。
 
-**实现入口（Python MVP）**：`scripts/run_ucci.py`（或 `python -m chuxiaojiang.cli.engine`）启动标准输入/输出 UCCI 进程；安装包后也可直接调用 `chuxiaojiang-engine`。`protocol/engine.py` 提供与协议解耦的 `ChessEngine` API，`protocol/ucci.py` 负责命令解析和后台搜索线程。已支持 `ucci`、`isready`、`setoption name Hash`、`position startpos/fen`、`go time/movetime/depth/nodes/infinite`、`stop`、`quit`；`banmoves` 暂返回 unsupported，`info` 行暂未输出。停止请求按节点检查并立即返回上一完整深度。
+**实现入口（Python MVP）**：`scripts/run_ucci.py`（或 `python -m chuxiaojiang.cli.engine`）启动标准输入/输出 UCCI 进程；安装包后也可直接调用 `chuxiaojiang-engine`。`protocol/engine.py` 提供与协议解耦的 `ChessEngine` API，`protocol/ucci.py` 负责命令解析和后台搜索线程。已支持 `ucci`、`isready`、`setoption name Hash`、`position startpos/fen`、`go time/movetime/wtime/btime/winc/binc/movestogo/depth/nodes/infinite`、`stop`、`quit`；`banmoves` 暂返回 unsupported，`info` 行暂未输出。停止请求按节点检查并立即返回上一完整深度。
 
 ONNX 推理入口：`scripts/export_onnx.py` 导出 checkpoint，`network/onnx_evaluator.py` 通过同一 Evaluator Protocol 接入搜索；Torch/ONNX 后端由 `--backend torch|onnx` 切换。详细命令矩阵与 native 边界见 `docs/05-引擎接口与协议.md`。
 
@@ -583,7 +578,7 @@ class ChessEngine:
     def get_best_move(self): ...
 ```
 
-**时间控制**：同 §4.5（迭代加深始终保存上一轮完整搜索结果，超时立即返回已完成最佳着法）；UCCI 层仅负责 go 参数映射。
+**时间控制**：同 §4.5。UCCI 层把 `wtime/btime/winc/binc/movestogo` 交给 `search/time_control.py` 生成软/硬时限；迭代加深始终保存上一轮完整搜索结果，超时立即返回已完成最佳着法。
 
 ### 4.10 硬件预算（单卡 RTX 3060 6GB）
 
@@ -620,7 +615,7 @@ chuxiaojiang/
 ├── datasets/{raw,processed,selfplay}/
 ├── checkpoints/{latest,best,training}/
 ├── logs/
-└── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定}.md（主题文档后续按需补充）
+└── docs/{01-环境搭建,02-开发路线图,03-数据规范,04-开发约定,05-引擎接口与协议,06-Pikafish架构借鉴}.md
 ```
 
 **统一评估接口**位于 `network/evaluator.py`，搜索层只依赖 Protocol，不感知 PyTorch/ONNX 细节。
@@ -703,7 +698,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 二：数据管道 | CBL/PGN 解析、GameRecord、回放验证、动作字典、特征编码、数据集生成 | 稳定生成可复现数据集 |
 | 三：神经网络 | ResNet 双头、损失、Dataset/DataLoader、Checkpoint | 小样本过拟合成功，全量训练正常 |
 | 四：监督学习 | 数据训练、验证评估、Top-K 指标、版本管理 | 稳定着法预测与局面评估 |
-| 五：Alpha-Beta | Negamax、Alpha-Beta、迭代加深、TT、静态搜索、NN 排序与评估 | 固定时间内稳定搜索，优于纯策略 |
+| 五：Alpha-Beta | Negamax、Alpha-Beta、PVS、迭代加深、持久 TT、静态搜索、软/硬时间、NN 排序与可选 NN 叶子评估 | 固定时间内稳定搜索，优于纯策略 |
 | 六：对弈评估 | 自对弈、Elo、模型对战、Pikafish 对照、回归 | 可量化棋力变化 |
 | 七：自对弈 RL | Self-Play、Replay Buffer、搜索增强标签、晋级、迭代 | 形成持续迭代闭环 |
 | 八：工程优化 | C++ 搜索核心、ONNX、UCCI、模型导出、文档 | 可独立部署接入 GUI |
@@ -749,7 +744,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 棋盘特征 | 19 通道（当前走子方视角） |
 | 动作空间 | 2086 UCCI 字典（已验证覆盖） |
 | 网络 | ResNet 双头（Policy + Value） |
-| 搜索 | Negamax + Alpha-Beta + TT + Quiescence（PVS 后续） |
+| 搜索 | Negamax + Alpha-Beta + PVS + 持久 TT + Quiescence + 软/硬时间（Python） |
 | 着法排序 | NN Policy + 传统启发 |
 | 评估接口 | `Evaluator` Protocol，可替换 Torch/ONNX |
 | 训练 | 监督学习 → 搜索增强 → 自对弈 RL |

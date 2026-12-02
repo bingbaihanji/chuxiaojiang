@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from chuxiaojiang.core.board import BoardState
+from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.piece import (
     RED,
     RED_ADVISOR,
@@ -75,3 +76,8 @@ def evaluate(board: BoardState) -> int:
         value = PIECE_VALUES[piece_type(piece)] + _position_bonus(piece, square)
         total += value if piece > 0 else -value
     return total if board.side_to_move == RED else -total
+
+
+def evaluate_game(game: GameState) -> int:
+    """搜索叶子评估的统一签名：手工评估只依赖棋盘状态。"""
+    return evaluate(game.board)

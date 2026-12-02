@@ -72,6 +72,10 @@ class PolicyValueNet(nn.Module):
         features = self.backbone(x)
         return self.policy_head(features), self.value_head(features).squeeze(-1)
 
+    def value_only(self, x: torch.Tensor) -> torch.Tensor:
+        """只计算 value，跳过 policy 头；供搜索叶子评估复用骨干。"""
+        return self.value_head(self.backbone(x)).squeeze(-1)
+
 
 def _require_int(config: Mapping[str, Any], key: str) -> int:
     value = config.get(key)

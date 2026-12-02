@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from chuxiaojiang.search.search_config import EVALUATION_BACKENDS
+
 TARGET_MODES = ("best_move", "search_score_soft")
 
 
@@ -25,6 +27,7 @@ class SelfPlayConfig:
     quiescence: bool = True
     quiescence_max_depth: int = 2
     policy_ordering: bool = True
+    evaluation_backend: str = "handcrafted"
     target_mode: str = "best_move"
     target_temperature_cp: float = 100.0
     log_moves: bool = True
@@ -57,6 +60,11 @@ class SelfPlayConfig:
         if self.quiescence_max_depth < 0:
             raise ValueError(
                 f"quiescence_max_depth 不得为负: {self.quiescence_max_depth}"
+            )
+        if self.evaluation_backend not in EVALUATION_BACKENDS:
+            raise ValueError(
+                f"未知 evaluation_backend={self.evaluation_backend!r}，"
+                f"有效值: {EVALUATION_BACKENDS}"
             )
         if self.target_mode not in TARGET_MODES:
             raise ValueError(
@@ -107,6 +115,9 @@ class SelfPlayConfig:
             ),
             policy_ordering=bool(
                 section.get("policy_ordering", defaults.policy_ordering)
+            ),
+            evaluation_backend=str(
+                section.get("evaluation_backend", defaults.evaluation_backend)
             ),
             target_mode=str(section.get("target_mode", defaults.target_mode)),
             target_temperature_cp=float(

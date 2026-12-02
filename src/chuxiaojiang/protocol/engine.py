@@ -31,6 +31,7 @@ class SearchLimits:
     """
 
     time_ms: int | None = None
+    soft_time_ms: int | None = None
     depth: int | None = None
     nodes: int | None = None
     infinite: bool = False
@@ -39,6 +40,14 @@ class SearchLimits:
     def __post_init__(self) -> None:
         if self.time_ms is not None and self.time_ms <= 0:
             raise ValueError(f"time_ms 必须为正: {self.time_ms}")
+        if self.soft_time_ms is not None and self.soft_time_ms <= 0:
+            raise ValueError(f"soft_time_ms 必须为正: {self.soft_time_ms}")
+        if (
+            self.time_ms is not None
+            and self.soft_time_ms is not None
+            and self.soft_time_ms > self.time_ms
+        ):
+            raise ValueError("soft_time_ms 不得超过 time_ms")
         if self.depth is not None and self.depth <= 0:
             raise ValueError(f"depth 必须为正: {self.depth}")
         if self.nodes is not None and self.nodes <= 0:
@@ -145,13 +154,17 @@ class ChessEngine:
         if limits.infinite:
             depth = max(depth, INFINITE_DEPTH)
             time_limit_ms = None
+            soft_time_limit_ms = None
         elif limits.use_default_time:
             time_limit_ms = base.time_limit_ms
+            soft_time_limit_ms = base.soft_time_limit_ms
         else:
             time_limit_ms = limits.time_ms
+            soft_time_limit_ms = limits.soft_time_ms
         return replace(
             base,
             max_depth=depth,
             time_limit_ms=time_limit_ms,
+            soft_time_limit_ms=soft_time_limit_ms,
             max_nodes=limits.nodes,
         )

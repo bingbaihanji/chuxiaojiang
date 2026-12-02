@@ -102,3 +102,17 @@ class ONNXEvaluator:
         if not np.isfinite(total) or total <= 0.0:
             raise ValueError("ONNX policy 输出无法归一化")
         return (weights / total).astype(np.float32), value
+
+    def evaluate_value(self, features: NDArray[np.float32]) -> float:
+        """返回当前走子方视角 value；ONNX 图仍会计算 policy 头。"""
+        array = np.asarray(features, dtype=np.float32)
+        expected = (self._channels, self._board_h, self._board_w)
+        if array.shape != expected:
+            raise ValueError(f"特征形状应为 {expected}，实际为 {array.shape}")
+        outputs = self._session.run(
+            self._output_names,
+            {self._input_name: array[np.newaxis, ...]},
+        )
+        if len(outputs) < 2:
+            raise ValueError("ONNX 模型缺少 value 输出")
+        return float(np.asarray(outputs[1]).reshape(-1)[0])

@@ -13,7 +13,12 @@ import torch
 from loguru import logger
 from torch.utils.tensorboard import SummaryWriter
 
-from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
+from chuxiaojiang.codec.feature_codec import FEATURE_VERSION
+from chuxiaojiang.data.loader import (
+    build_dataloader,
+    combined_dataset_version,
+    list_shards,
+)
 from chuxiaojiang.network import build_model
 from chuxiaojiang.network.model_registry import ModelRegistry
 from chuxiaojiang.training.checkpoint import load_checkpoint
@@ -29,7 +34,14 @@ CONFIG_DIR = ROOT / "configs"
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="监督学习基线训练")
-    parser.add_argument("--data-root", type=Path, default=None)
+    parser.add_argument("--data-root", type=Path, default=None, help="主数据集目录")
+    parser.add_argument(
+        "--extra-data-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="额外数据集目录，可重复；用于监督数据与自对弈数据混合训练",
+    )
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--max-batches", type=int, default=None)
@@ -74,11 +86,14 @@ def main() -> None:
     config = load_config(CONFIG_DIR)
     training_config = config["training"]
     seed = int(config["project"]["seed"] if args.seed is None else args.seed)
-    data_root = _resolve(
+    primary_data_root = _resolve(
         Path(args.data_root)
         if args.data_root is not None
         else Path(config["data"]["processed_dir"])
     )
+    data_roots = [primary_data_root] + [
+        _resolve(path) for path in args.extra_data_root
+    ]
     epochs = int(training_config["epochs"] if args.epochs is None else args.epochs)
     if epochs <= 0:
         raise ValueError(f"epochs 必须为正: {epochs}")
@@ -104,8 +119,12 @@ def main() -> None:
     torch.cuda.manual_seed_all(seed)
     np.random.seed(seed)
 
-    train_shards = list_shards(data_root, "train")
-    val_shards = list_shards(data_root, "validation")
+    train_shards = [
+        shard for root in data_roots for shard in list_shards(root, "train")
+    ]
+    val_shards = [
+        shard for root in data_roots for shard in list_shards(root, "validation")
+    ]
     train_loader = build_dataloader(
         train_shards,
         batch_size=batch_size,
@@ -143,8 +162,20 @@ def main() -> None:
         best_metric=str(training_config["best_metric"]),
         best_mode=str(training_config["best_mode"]),
     )
-    manifest = _load_manifest(data_root)
-    data_version = dataset_version(data_root)
+    manifests = [_load_manifest(root) for root in data_roots]
+    manifest = manifests[0]
+    for index, item in enumerate(manifests):
+        if int(item.get("feature_version", -1)) != FEATURE_VERSION:
+            raise ValueError(
+                f"数据集 {data_roots[index]} 的特征版本与当前 "
+                f"{FEATURE_VERSION} 不一致"
+            )
+        if item["action_map_sha256"] != manifest["action_map_sha256"]:
+            raise ValueError(
+                f"数据集 {data_roots[index]} 的动作字典指纹与主数据集不一致"
+            )
+    data_version = combined_dataset_version(data_roots)
+    logger.info("训练数据集：{} 个目录，version={}", len(data_roots), data_version)
     if args.resume is not None and args.init_checkpoint is not None:
         raise ValueError("--resume 与 --init-checkpoint 不能同时使用")
     start_epoch = 0
@@ -210,7 +241,7 @@ def main() -> None:
         training_config=effective_config,
         registry=registry,
         action_map_hash=str(manifest["action_map_sha256"]),
-        dataset_version=dataset_version(data_root),
+        dataset_version=data_version,
         seed=seed,
         device=device,
         writer=writer,

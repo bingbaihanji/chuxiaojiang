@@ -12,6 +12,7 @@ from typing import TextIO
 
 from chuxiaojiang.core.fen import START_FEN
 from chuxiaojiang.protocol.engine import ChessEngine, SearchLimits
+from chuxiaojiang.search.time_control import TimeBudget
 
 ENGINE_NAME = "ChuxiaoJiang"
 ENGINE_AUTHOR = "ChuxiaoJiang project"
@@ -188,8 +189,12 @@ def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
     """解析 UCCI go 参数；未知参数尽量跳过，不把 GUI 挂死。"""
     tokens = line.split()[1:]
     time_ms: int | None = None
+    soft_time_ms: int | None = None
     wtime: int | None = None
     btime: int | None = None
+    winc = 0
+    binc = 0
+    movestogo = 0
     depth: int | None = None
     nodes: int | None = None
     infinite = False
@@ -216,13 +221,24 @@ def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
             specified = True
             index += 2
             continue
+        if token in ("winc", "binc", "movestogo"):
+            if index + 1 >= len(tokens):
+                raise ValueError(f"{token} 缺少数值")
+            value = int(tokens[index + 1])
+            if value < 0:
+                raise ValueError(f"{token} 不得为负: {value}")
+            if token == "winc":
+                winc = value
+            elif token == "binc":
+                binc = value
+            else:
+                movestogo = value
+            index += 2
+            continue
         if token == "infinite":
             infinite = True
             specified = True
             index += 1
-            continue
-        if token in ("winc", "binc", "movestogo"):
-            index += 2
             continue
         if token == "ponder":
             index += 1
@@ -230,11 +246,20 @@ def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
         index += 1
 
     if time_ms is None and (wtime is not None or btime is not None):
-        time_ms = wtime if side_to_move > 0 else btime
+        remaining = wtime if side_to_move > 0 else btime
+        if remaining is None:
+            raise ValueError("go 缺少当前走子方的 wtime/btime")
+        increment = winc if side_to_move > 0 else binc
+        soft_time_ms, time_ms = TimeBudget(
+            remaining_ms=remaining,
+            increment_ms=increment,
+            moves_to_go=movestogo,
+        ).allocate()
     if time_ms is not None:
         specified = True
     return SearchLimits(
         time_ms=time_ms,
+        soft_time_ms=soft_time_ms,
         depth=depth,
         nodes=nodes,
         infinite=infinite,

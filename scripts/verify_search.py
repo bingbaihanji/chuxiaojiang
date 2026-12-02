@@ -123,11 +123,81 @@ def _check_config() -> None:
     assert search_config.max_depth == 12
     assert search_config.max_nodes is None
     assert search_config.quiescence_max_depth == 4
+    assert search_config.evaluation_backend == "handcrafted"
+    assert search_config.aspiration_window_cp == 50
     orderer = MoveOrderer()
     board = parse_fen(START_FEN)
     moves = orderer.order(generate_legal(board), board)
     assert len(moves) == 44
     print(f"配置/排序 OK：max_depth={search_config.max_depth}")
+
+
+def _check_persistent_tt() -> None:
+    game = GameState(START_FEN)
+    engine = SearchEngine()
+    config = SearchConfig(
+        max_depth=2,
+        time_limit_ms=None,
+        max_nodes=None,
+        transposition_table_mb=4,
+        quiescence=False,
+        quiescence_max_depth=0,
+        policy_ordering=False,
+        aspiration_window_cp=0,
+        full_root_scores=True,
+    )
+    engine.search(game, config)
+    second = engine.search(game, config)
+    assert second.tt_hits > 0, second.tt_hits
+    assert game.fen() == START_FEN and not game.moves and not game.undo_stack
+    engine.clear()
+    print(f"持久置换表 OK：second tt_hits={second.tt_hits}")
+
+
+def _check_aspiration() -> None:
+    game = GameState(START_FEN)
+    engine = SearchEngine()
+    config = SearchConfig(
+        max_depth=3,
+        time_limit_ms=2000,
+        max_nodes=None,
+        transposition_table_mb=4,
+        quiescence=False,
+        quiescence_max_depth=0,
+        policy_ordering=False,
+        aspiration_min_depth=2,
+    )
+    result = engine.search(game, config)
+    assert result.best_move is not None
+    assert result.depth >= 2
+    assert game.fen() == START_FEN and not game.moves and not game.undo_stack
+    print(f"窄窗口 OK：depth={result.depth} nodes={result.nodes} score={result.score}")
+
+
+def _check_nn_value() -> None:
+    if not CHECKPOINT.is_file():
+        print("NN 叶子评估跳过：best checkpoint 不存在")
+        return
+    from chuxiaojiang.network.evaluator import TorchEvaluator
+
+    evaluator = TorchEvaluator(CHECKPOINT, device="cpu")
+    engine = SearchEngine(evaluator)
+    game = GameState(START_FEN)
+    config = SearchConfig(
+        max_depth=1,
+        time_limit_ms=None,
+        max_nodes=200,
+        transposition_table_mb=4,
+        quiescence=False,
+        quiescence_max_depth=0,
+        policy_ordering=False,
+        evaluation_backend="network",
+        full_root_scores=True,
+    )
+    result = engine.search(game, config)
+    assert result.best_move is not None
+    assert game.fen() == START_FEN and not game.moves and not game.undo_stack
+    print(f"NN 叶子评估 OK：best={result.best_move.iccs()} score={result.score}")
 
 
 def _check_nn_ordering() -> None:
@@ -166,9 +236,12 @@ def main() -> None:
     _check_evaluation()
     _check_tt()
     _check_config()
+    _check_persistent_tt()
     _check_mate()
     _check_clock()
     _check_node_cap()
+    _check_aspiration()
+    _check_nn_value()
     _check_nn_ordering()
     print("Search PASS")
 

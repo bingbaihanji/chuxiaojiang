@@ -3,9 +3,15 @@ search:
   algorithm: alphabeta
   max_depth: 12
   time_limit_ms: 3000
+  soft_time_limit_ms: 0
   max_nodes: 0
   transposition_table_mb: 256
   quiescence: true
   quiescence_max_depth: 4
   policy_ordering: true
+  evaluation_backend: handcrafted
+  value_scale_cp: 1000.0
+  aspiration_window_cp: 50
+  aspiration_min_depth: 3
+  full_root_scores: false
   eval_order: [handcrafted, nn_ordering, hybrid]   # 验证顺序，见 Readme §4.5
