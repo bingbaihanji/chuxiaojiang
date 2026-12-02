@@ -438,7 +438,7 @@ datasets/
     └── manifest.json
 ```
 
-分片字段（9 项）：`features`(uint8 One-Hot，19 通道，通道 15/16 置 0)、`action_ids`(int32)、`values`(float32)、`value_valid`(uint8)、`tiers`(uint8)、`halfmove`(uint8)、`in_check`(uint8)、`game_ids`(Unicode)、`plies`(int32)。半回合计数与将军信息另存于 `halfmove`/`in_check`，加载时重建 `features` 通道 15/16（阶段 3 DataLoader 实现时落地）。
+分片字段（9 项）：`features`(uint8 One-Hot，19 通道，通道 15/16 置 0)、`action_ids`(int32)、`values`(float32)、`value_valid`(uint8)、`tiers`(uint8)、`halfmove`(uint8)、`in_check`(uint8)、`game_ids`(Unicode)、`plies`(int32)。半回合计数与将军信息另存于 `halfmove`/`in_check`，`data/loader.py` 加载时调用 `codec/feature_codec.restore_feature_channels` 重建通道 15/16（阶段 3 已落地）。
 
 ---
 
@@ -458,8 +458,9 @@ training:
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
   scheduler: {name: cosine}
   mixed_precision: true
+  mixed_precision_dtype: bfloat16
   gradient_clip: 1.0
-  workers: 4
+  workers: 1
   checkpoint_interval: 5
 ```
 
@@ -586,11 +587,11 @@ chuxiaojiang/
 │   ├── notation/     # iccs, ucci_notation, chinese_notation
 │   ├── codec/        # action_codec, feature_codec
 │   ├── data/         # parsers/{cbl,pgn}（xqf/cbr 延后）, game_record,
-│   │                 # sample_builder, dataset, validator, exporter
+│   │                 # sample_builder, dataset, loader, validator, exporter
 │   ├── network/      # resnet, policy_head, value_head, evaluator, model_registry
 │   ├── search/       # search_engine, alphabeta, negamax, pvs, quiescence,
 │   │                 # move_ordering, transposition_table, evaluation, time_manager
-│   ├── training/     # trainer, losses, optimizer, checkpoint, metrics, scheduler
+│   ├── training/     # config, trainer, losses, optimizer, checkpoint, metrics, scheduler
 │   ├── selfplay/     # selfplay_runner, game_runner, replay_buffer, sample_collector
 │   ├── evaluation/   # arena, elo, tournament, benchmark
 │   ├── protocol/     # ucci, uci
@@ -625,11 +626,13 @@ model:
 training:
   stage: supervised
   batch_size: 256
+  workers: 1
   epochs: 100
   optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
   policy_weight: 1.0
   value_weight: 1.0
   mixed_precision: true
+  mixed_precision_dtype: bfloat16
   gradient_clip: 1.0
 search:
   algorithm: alphabeta
@@ -734,7 +737,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 - [x] Value 统一采用当前走子方视角
 - [ ] CBL 清洗与结果标签规则确定
 - [ ] 固定测试棋谱与 Perft 基准建立
-- [ ] 模型配置与训练数据版本规范确定
+- [x] 模型配置与训练数据版本规范确定
 - [ ] 第三方库许可证与使用边界确认
 
 **建议起始模块**：`core + codec`。这两个模块一旦正确，监督学习、Alpha-Beta、MCTS 和自对弈均可共享，是项目长期演进的地基。

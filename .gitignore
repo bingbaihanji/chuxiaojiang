@@ -17,6 +17,8 @@ build/
 .venv/
 .uv-cache/
 .uv-python/
+.cuda-cache/
+.torch-cache/
 
 # 训练产物
 datasets/*
