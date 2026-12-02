@@ -50,6 +50,7 @@ class Trainer:
         seed: int,
         device: torch.device,
         writer: SummaryWriter | None = None,
+        global_step: int = 0,
     ) -> None:
         self.model = model
         self.optimizer = optimizer
@@ -69,7 +70,7 @@ class Trainer:
         self.seed = int(seed)
         self.device = device
         self.writer = writer
-        self.global_step = 0
+        self.global_step = int(global_step)
 
         self.policy_weight = float(self.training["policy_weight"])
         self.value_weight = float(self.training["value_weight"])

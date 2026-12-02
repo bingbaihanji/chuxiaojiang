@@ -16,6 +16,7 @@ from torch.utils.tensorboard import SummaryWriter
 from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
 from chuxiaojiang.network import build_model
 from chuxiaojiang.network.model_registry import ModelRegistry
+from chuxiaojiang.training.checkpoint import load_checkpoint
 from chuxiaojiang.training.config import load_config
 from chuxiaojiang.training.losses import LossWeights
 from chuxiaojiang.training.optimizer import build_optimizer
@@ -36,6 +37,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--no-tensorboard", action="store_true")
     return parser.parse_args()
 
@@ -128,6 +130,34 @@ def main() -> None:
         best_mode=str(training_config["best_mode"]),
     )
     manifest = _load_manifest(data_root)
+    data_version = dataset_version(data_root)
+    start_epoch = 0
+    global_step = 0
+    if args.resume is not None:
+        resume_path = _resolve(args.resume)
+        checkpoint = load_checkpoint(resume_path, map_location=device)
+        if checkpoint["model_config"] != config["model"]:
+            raise ValueError("续训 checkpoint 的模型配置与当前配置不一致")
+        if checkpoint["action_map_hash"] != manifest["action_map_sha256"]:
+            raise ValueError("续训 checkpoint 的动作字典指纹不一致")
+        if checkpoint["dataset_version"] != data_version:
+            raise ValueError("续训 checkpoint 的数据集版本不一致")
+        resume_epochs = int(checkpoint["training_config"]["training"]["epochs"])
+        if resume_epochs != epochs:
+            raise ValueError(
+                f"续训 checkpoint 的 epochs={resume_epochs} 与本次 {epochs} 不一致"
+            )
+        if "scheduler_state_dict" not in checkpoint:
+            raise ValueError("续训 checkpoint 缺少 scheduler_state_dict")
+        start_epoch = int(checkpoint["epoch"])
+        global_step = int(checkpoint["global_step"])
+        if start_epoch >= epochs:
+            raise ValueError(f"续训 checkpoint epoch={start_epoch} 已达/超过目标 {epochs}")
+        model.load_state_dict(checkpoint["model_state_dict"])
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+        logger.info("从 {} 续训：epoch={} global_step={}", resume_path, start_epoch, global_step)
+
     writer = None
     if not args.no_tensorboard:
         writer = SummaryWriter(
@@ -152,10 +182,12 @@ def main() -> None:
         seed=seed,
         device=device,
         writer=writer,
+        global_step=global_step,
     )
     try:
         history = trainer.fit(
             epochs,
+            start_epoch=start_epoch,
             max_batches=args.max_batches,
             val_max_batches=args.val_max_batches,
         )
