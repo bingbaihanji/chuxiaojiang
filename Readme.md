@@ -539,6 +539,8 @@ E_A = 1 / (1 + 10^((R_B - R_A)/400))
 
 测试要求：红黑互换、相同时间控制、多局、固定开局库、随机先后手、相同硬件。每版本初步对比 ≥100 局，重要升级扩大规模。
 
+实现入口：`scripts/run_arena.py`（搜索 vs 纯策略/随机，默认 100 局）；Elo/区间与晋级判定在 `evaluation/elo.py`、`evaluation/tournament.py`，自检 `scripts/verify_arena.py`。
+
 **模型晋级机制**：
 
 ```
