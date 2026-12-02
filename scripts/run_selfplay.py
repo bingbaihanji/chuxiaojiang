@@ -8,6 +8,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from loguru import logger
+
 from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.selfplay.config import SelfPlayConfig
 from chuxiaojiang.selfplay.selfplay_runner import SelfPlayRunner
@@ -70,6 +72,12 @@ def main() -> None:
         print("selfplay.enabled=false，仍按显式命令执行本次生成")
 
     started = time.perf_counter()
+    logger.info(
+        "自对弈入口：checkpoint={} device={} seed={}",
+        checkpoint,
+        args.device,
+        seed,
+    )
     evaluator = TorchEvaluator(checkpoint, device=args.device)
     runner = SelfPlayRunner(
         evaluator,
@@ -82,6 +90,12 @@ def main() -> None:
     report["checkpoint"] = str(checkpoint)
     report["output"] = str(output)
     report["elapsed_s"] = time.perf_counter() - started
+    logger.info(
+        "自对弈数据集已写出：{} 局，{} 条样本，耗时 {:.1f}s",
+        report["games"],
+        report["samples"],
+        report["elapsed_s"],
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
 
 

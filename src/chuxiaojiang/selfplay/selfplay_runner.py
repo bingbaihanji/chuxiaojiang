@@ -6,6 +6,8 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
+from loguru import logger
+
 from chuxiaojiang.evaluation.benchmark import OPENING_LINES
 from chuxiaojiang.network.evaluator import Evaluator
 from chuxiaojiang.search.search_engine import SearchEngine
@@ -61,6 +63,14 @@ class SelfPlayRunner:
             model_version=self.game_runner.model_version,
             search_config_version=self.game_runner.search_config_version,
         )
+        logger.info(
+            "自对弈开始：{} 局，目标={}，时限={}ms，深度={}，输出={}",
+            count,
+            self.config.target_mode,
+            self.config.time_limit_ms,
+            self.config.max_depth,
+            output_dir,
+        )
         outcomes: list[SelfPlayGame] = []
         results: Counter[str] = Counter()
         for index in range(count):
@@ -68,7 +78,16 @@ class SelfPlayRunner:
             game = self.game_runner.play(opening, game_index=index)
             outcomes.append(game)
             results[game.result] += 1
-            collector.add_game(game)
+            split = collector.add_game(game)
+            logger.info(
+                "自对弈 {}/{}：{} 手，结果={}，样本={}，split={}",
+                index + 1,
+                count,
+                game.plies,
+                game.result,
+                len(game.samples),
+                split,
+            )
 
         manifest = collector.finalize()
         split_reports = manifest["splits"]
@@ -77,6 +96,13 @@ class SelfPlayRunner:
             for split, report in split_reports.items()
             if report["games"]
         }
+        logger.info(
+            "自对弈完成：{} 局，{} 条样本，分片结果={}，结果={}",
+            len(outcomes),
+            manifest["sample_count"],
+            split_counts,
+            dict(sorted(results.items())),
+        )
         return {
             "games": len(outcomes),
             "samples": manifest["sample_count"],

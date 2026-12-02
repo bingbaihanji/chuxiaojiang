@@ -10,6 +10,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from loguru import logger
+
 from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.selfplay.config import SelfPlayConfig
 from chuxiaojiang.selfplay.selfplay_runner import SelfPlayRunner
@@ -77,6 +79,13 @@ def main() -> None:
         target_mode=args.target_mode,
     )
     started = time.perf_counter()
+    logger.info(
+        "阶段 7 迭代 {} 开始：current={} games={} device={}",
+        args.iteration,
+        current,
+        args.games,
+        args.device,
+    )
     evaluator = TorchEvaluator(current, device=args.device)
     runner = SelfPlayRunner(
         evaluator,
@@ -95,6 +104,7 @@ def main() -> None:
         ),
     )
 
+    logger.info("阶段 7 迭代 {}：开始候选训练（{} epoch）", args.iteration, args.train_epochs)
     train_command = [
         sys.executable,
         str(ROOT / "scripts" / "train_supervised.py"),
@@ -125,6 +135,11 @@ def main() -> None:
 
     decision: dict[str, object] | None = None
     if not args.skip_promotion:
+        logger.info(
+            "阶段 7 迭代 {}：开始晋级判定（{} 局）",
+            args.iteration,
+            args.promotion_games,
+        )
         promotion_file.parent.mkdir(parents=True, exist_ok=True)
         promotion_command = [
             sys.executable,
@@ -144,6 +159,12 @@ def main() -> None:
         ]
         _run(promotion_command)
         decision = json.loads(promotion_file.read_text(encoding="utf-8"))
+        logger.info(
+            "阶段 7 迭代 {} 晋级判定：promote={} score={}",
+            args.iteration,
+            decision["promote"],
+            decision["score_rate"],
+        )
 
     report = {
         "iteration": args.iteration,
