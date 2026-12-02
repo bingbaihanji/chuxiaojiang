@@ -28,6 +28,7 @@ class SelfPlayConfig:
     quiescence_max_depth: int = 2
     policy_ordering: bool = True
     evaluation_backend: str = "handcrafted"
+    mirror_augmentation: bool = False
     target_mode: str = "best_move"
     target_temperature_cp: float = 100.0
     log_moves: bool = True
@@ -118,6 +119,9 @@ class SelfPlayConfig:
             ),
             evaluation_backend=str(
                 section.get("evaluation_backend", defaults.evaluation_backend)
+            ),
+            mirror_augmentation=bool(
+                section.get("mirror_augmentation", defaults.mirror_augmentation)
             ),
             target_mode=str(section.get("target_mode", defaults.target_mode)),
             target_temperature_cp=float(

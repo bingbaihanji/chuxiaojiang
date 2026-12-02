@@ -6,6 +6,25 @@ from dataclasses import dataclass
 from enum import Enum
 
 from chuxiaojiang.core.move import Move
+from chuxiaojiang.search.constants import MATE_THRESHOLD
+
+
+def score_to_tt(score: int, ply: int) -> int:
+    """把根距离将杀分转为当前节点距离，写入 TT 前调用。"""
+    if score >= MATE_THRESHOLD:
+        return score + ply
+    if score <= -MATE_THRESHOLD:
+        return score - ply
+    return score
+
+
+def score_from_tt(score: int, ply: int) -> int:
+    """把 TT 中的当前节点距离将杀分还原为根距离，探测后调用。"""
+    if score >= MATE_THRESHOLD:
+        return score - ply
+    if score <= -MATE_THRESHOLD:
+        return score + ply
+    return score
 
 
 class TTFlag(Enum):

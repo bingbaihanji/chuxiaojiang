@@ -61,6 +61,7 @@ selfplay:
   quiescence_max_depth: 2
   policy_ordering: true
   evaluation_backend: handcrafted
+  mirror_augmentation: false
   target_mode: best_move
   target_temperature_cp: 100.0
   log_moves: true

@@ -9,7 +9,7 @@ from loguru import logger
 from numpy.typing import NDArray
 
 from chuxiaojiang.codec.action_codec import ActionCodec
-from chuxiaojiang.codec.feature_codec import FeatureCodec
+from chuxiaojiang.codec.feature_codec import FeatureCodec, mirror_features
 from chuxiaojiang.core.fen import START_FEN
 from chuxiaojiang.core.game_state import GameResult, GameState
 from chuxiaojiang.core.move import Move
@@ -66,6 +66,35 @@ def _value_for_result(result: str, side: int) -> float:
         return 0.0
     winner = RED if result == "1-0" else BLACK
     return 1.0 if side == winner else -1.0
+
+
+def _mirror_policy_target(
+    target: NDArray[np.float32], codec: ActionCodec
+) -> NDArray[np.float32]:
+    """把 2086 维软目标映射到 180° 旋转 + 换色后的动作空间。"""
+    mirrored = np.zeros_like(target)
+    for action in np.flatnonzero(target):
+        mirrored[codec.mirror(int(action))] += target[action]
+    total = float(mirrored.sum())
+    if total > 0.0:
+        mirrored /= total
+    return mirrored
+
+
+def _mirror_sample(sample: SelfPlaySample, codec: ActionCodec) -> SelfPlaySample:
+    """生成同一局面的换色镜像样本；value 由最终结果按新走子方视角重算。"""
+    return replace(
+        sample,
+        features=mirror_features(sample.features),
+        action_id=codec.mirror(sample.action_id),
+        policy_target=(
+            _mirror_policy_target(sample.policy_target, codec)
+            if sample.policy_target is not None
+            else None
+        ),
+        value_target=-sample.value_target,
+        side_to_move=-sample.side_to_move,
+    )
 
 
 class SelfPlayGameRunner:
@@ -144,23 +173,24 @@ class SelfPlayGameRunner:
 
             features, halfmove, in_check = self._encode(game)
             target = self._policy_target(game, result)
-            pending.append(
-                SelfPlaySample(
-                    features=features,
-                    action_id=self.action_codec.encode(result.best_move),
-                    policy_target=target,
-                    value_target=0.0,
-                    value_valid=1,
-                    halfmove=halfmove,
-                    in_check=in_check,
-                    tier=0,
-                    game_id="pending",
-                    ply=len(game.moves),
-                    side_to_move=game.board.side_to_move,
-                    model_version=self.model_version,
-                    search_config_version=self.search_config_version,
-                )
+            sample = SelfPlaySample(
+                features=features,
+                action_id=self.action_codec.encode(result.best_move),
+                policy_target=target,
+                value_target=0.0,
+                value_valid=1,
+                halfmove=halfmove,
+                in_check=in_check,
+                tier=0,
+                game_id="pending",
+                ply=len(game.moves),
+                side_to_move=game.board.side_to_move,
+                model_version=self.model_version,
+                search_config_version=self.search_config_version,
             )
+            pending.append(sample)
+            if self.config.mirror_augmentation:
+                pending.append(_mirror_sample(sample, self.action_codec))
             self._record_move(game, selected_move)
             game.make_move(selected_move)
 

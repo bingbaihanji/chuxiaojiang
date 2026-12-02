@@ -111,9 +111,12 @@ class SampleCollector:
         target_mode: str,
         model_version: str,
         search_config_version: str,
+        augmentation: str = "none",
     ) -> None:
         if target_mode not in TARGET_MODES:
             raise ValueError(f"未知 target_mode: {target_mode!r}")
+        if augmentation not in ("none", "rotate180_swap_color"):
+            raise ValueError(f"未知 augmentation: {augmentation!r}")
         self.output_dir = Path(output_dir)
         if self.output_dir.exists() and any(self.output_dir.iterdir()):
             raise FileExistsError(f"自对弈输出目录非空，拒绝覆盖: {self.output_dir}")
@@ -129,6 +132,7 @@ class SampleCollector:
         self.target_mode = str(target_mode)
         self.model_version = str(model_version)
         self.search_config_version = str(search_config_version)
+        self.augmentation = str(augmentation)
         self.buffer = ReplayBuffer(max_buffer_samples)
         self._split_config = SplitConfig(
             train=1.0 - self.validation_fraction,
@@ -230,7 +234,7 @@ class SampleCollector:
             "kind": "selfplay",
             "action_map_sha256": self.action_map_hash,
             "feature_version": FEATURE_VERSION,
-            "augmentation": "none",
+            "augmentation": self.augmentation,
             "seed": self.seed,
             "split": {
                 "train": 1.0 - self.validation_fraction,

@@ -700,7 +700,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 四：监督学习 | 数据训练、验证评估、Top-K 指标、版本管理 | 稳定着法预测与局面评估 |
 | 五：Alpha-Beta | Negamax、Alpha-Beta、PVS、迭代加深、持久 TT、静态搜索、软/硬时间、NN 排序与可选 NN 叶子评估 | 固定时间内稳定搜索，优于纯策略 |
 | 六：对弈评估 | 自对弈、Elo、模型对战、Pikafish 对照、回归 | 可量化棋力变化 |
-| 七：自对弈 RL | Self-Play、Replay Buffer、搜索增强标签、晋级、迭代 | 形成持续迭代闭环 |
+| 七：自对弈 RL | Self-Play、Replay Buffer、搜索增强标签、镜像增强、混合数据训练、晋级、迭代 | 形成持续迭代闭环 |
 | 八：工程优化 | C++ 搜索核心、ONNX、UCCI、模型导出、文档 | 可独立部署接入 GUI |
 
 **MVP 范围**：规则引擎、FEN/ICCS、CBL/PGN 解析、动作编码、ResNet 双头、监督学习、Alpha-Beta、NN 评估与排序、置换表、静态搜索、Elo 测试。自对弈 RL、MCTS、C++ 搜索、GPU 批量推理留到后续；ONNX 与 Python UCCI MVP 已完成，`banmoves`、`info` 输出已补齐，native 加速与目标 GUI 联调留到后续。

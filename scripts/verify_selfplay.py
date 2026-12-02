@@ -118,7 +118,7 @@ def _consume(directory: Path) -> dict[str, int]:
     return counts
 
 
-def _check_generation(target_mode: str) -> None:
+def _check_generation(target_mode: str, *, mirror: bool = False) -> None:
     config = SelfPlayConfig(
         enabled=True,
         games_per_iteration=2,
@@ -132,6 +132,7 @@ def _check_generation(target_mode: str) -> None:
         quiescence=True,
         quiescence_max_depth=1,
         policy_ordering=False,
+        mirror_augmentation=mirror,
         target_mode=target_mode,
         target_temperature_cp=100.0,
         validation_fraction=0.5,
@@ -150,8 +151,11 @@ def _check_generation(target_mode: str) -> None:
         counts = _consume(output)
         assert report["samples"] > 0
         assert counts["train"] > 0 and counts["validation"] > 0
+        if mirror:
+            assert report["manifest"]["augmentation"] == "rotate180_swap_color"
         print(
-            f"自对弈 {target_mode} OK：样本 {report['samples']}，"
+            f"自对弈 {target_mode}{'（镜像）' if mirror else ''} OK："
+            f"样本 {report['samples']}，"
             f"train={counts['train']} validation={counts['validation']}"
         )
 
@@ -212,6 +216,7 @@ def main() -> None:
     _check_root_scores()
     _check_generation("best_move")
     _check_generation("search_score_soft")
+    _check_generation("best_move", mirror=True)
     _check_mixed_collate()
     _check_soft_loss()
     print("SelfPlay PASS")

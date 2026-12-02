@@ -20,7 +20,12 @@ from chuxiaojiang.search.move_ordering import MoveOrderer
 from chuxiaojiang.search.quiescence import quiescence
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.time_manager import TimeManager
-from chuxiaojiang.search.transposition_table import TranspositionTable, TTFlag
+from chuxiaojiang.search.transposition_table import (
+    TranspositionTable,
+    TTFlag,
+    score_from_tt,
+    score_to_tt,
+)
 
 Evaluate = Callable[[GameState], int]
 
@@ -68,12 +73,13 @@ def negamax(
     entry = tt.probe(key)
     tt_move = entry.best_move if entry is not None else None
     if entry is not None and entry.depth >= depth:
+        entry_score = score_from_tt(entry.score, ply)
         if entry.flag == TTFlag.EXACT:
-            return entry.score
-        if entry.flag == TTFlag.LOWER and entry.score >= beta:
-            return entry.score
-        if entry.flag == TTFlag.UPPER and entry.score <= alpha:
-            return entry.score
+            return entry_score
+        if entry.flag == TTFlag.LOWER and entry_score >= beta:
+            return entry_score
+        if entry.flag == TTFlag.UPPER and entry_score <= alpha:
+            return entry_score
 
     legal = game.legal_moves()
     if not legal:
@@ -142,5 +148,5 @@ def negamax(
         flag = TTFlag.LOWER
     else:
         flag = TTFlag.EXACT
-    tt.store(key, depth, best, flag, best_move)
+    tt.store(key, depth, score_to_tt(best, ply), flag, best_move)
     return best

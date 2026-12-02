@@ -91,6 +91,11 @@ class SelfPlayRunner:
             target_mode=self.config.target_mode,
             model_version=self.game_runner.model_version,
             search_config_version=self.game_runner.search_config_version,
+            augmentation=(
+                "rotate180_swap_color"
+                if self.config.mirror_augmentation
+                else "none"
+            ),
         )
         outcomes: list[SelfPlayGame] = []
         results: Counter[str] = Counter()
