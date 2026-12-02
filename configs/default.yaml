@@ -45,7 +45,8 @@ selfplay:
   enabled: false
   games_per_iteration: 100
   replay_buffer_size: 1000000
-  temperature_threshold: 30
+  temperature_threshold: 12
+  random_opening_plies: 4
   max_plies: 120
   time_limit_ms: 50
   max_depth: 8

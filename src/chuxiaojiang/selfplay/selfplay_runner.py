@@ -8,7 +8,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from chuxiaojiang.evaluation.benchmark import OPENING_LINES
+from chuxiaojiang.evaluation.benchmark import OPENING_LINES, build_random_openings
 from chuxiaojiang.network.evaluator import Evaluator
 from chuxiaojiang.search.search_engine import SearchEngine
 from chuxiaojiang.selfplay.config import SelfPlayConfig
@@ -36,6 +36,7 @@ class SelfPlayRunner:
             config,
             model_version=model_version,
             run_id=run_id,
+            seed=seed,
         )
 
     def run(
@@ -52,6 +53,34 @@ class SelfPlayRunner:
         if not openings:
             raise ValueError("openings 不能为空")
 
+        if self.config.random_opening_plies > 0:
+            generated = build_random_openings(
+                count,
+                plies=self.config.random_opening_plies,
+                seed=self.seed,
+            )
+            if len(generated) < count:
+                logger.warning(
+                    "随机开局空间不足：需要 {} 条，仅生成 {} 条，将循环使用",
+                    count,
+                    len(generated),
+                )
+            effective_openings = generated
+        else:
+            effective_openings = tuple(openings)
+        logger.info(
+            "自对弈开始：{} 局，目标={}，时限={}ms，深度={}，随机开局={}手/{}条，"
+            "探索前{}手，输出={}",
+            count,
+            self.config.target_mode,
+            self.config.time_limit_ms,
+            self.config.max_depth,
+            self.config.random_opening_plies,
+            len(effective_openings),
+            self.config.temperature_threshold,
+            output_dir,
+        )
+
         collector = SampleCollector(
             output_dir,
             seed=self.seed,
@@ -63,18 +92,10 @@ class SelfPlayRunner:
             model_version=self.game_runner.model_version,
             search_config_version=self.game_runner.search_config_version,
         )
-        logger.info(
-            "自对弈开始：{} 局，目标={}，时限={}ms，深度={}，输出={}",
-            count,
-            self.config.target_mode,
-            self.config.time_limit_ms,
-            self.config.max_depth,
-            output_dir,
-        )
         outcomes: list[SelfPlayGame] = []
         results: Counter[str] = Counter()
         for index in range(count):
-            opening = tuple(openings[index % len(openings)])
+            opening = tuple(effective_openings[index % len(effective_openings)])
             game = self.game_runner.play(opening, game_index=index)
             outcomes.append(game)
             results[game.result] += 1
@@ -109,6 +130,9 @@ class SelfPlayRunner:
             "results": dict(sorted(results.items())),
             "splits": dict(sorted(split_counts.items())),
             "target_mode": self.config.target_mode,
+            "random_opening_plies": self.config.random_opening_plies,
+            "unique_openings": len({tuple(game.opening) for game in outcomes}),
+            "unique_games": len({game.game_id.rsplit("-", 1)[-1] for game in outcomes}),
             "model_version": self.game_runner.model_version,
             "search_config_version": self.game_runner.search_config_version,
             "manifest": manifest,

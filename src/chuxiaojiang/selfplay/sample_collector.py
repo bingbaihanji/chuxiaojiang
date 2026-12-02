@@ -152,7 +152,8 @@ class SampleCollector:
         if self._finished:
             raise RuntimeError("SampleCollector 已 finalize，不能继续追加")
         if split is None:
-            split = split_for_game(game.game_id, self.seed, self._split_config)
+            # 按着法+结果哈希划分，避免同一盘棋以不同 game_index 泄漏到验证集。
+            split = split_for_game(game.content_key, self.seed, self._split_config)
             if split == "test":
                 split = "validation"
         if split not in ("train", "validation"):

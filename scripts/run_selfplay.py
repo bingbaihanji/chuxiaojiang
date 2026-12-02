@@ -26,6 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--time-ms", type=int, default=None)
     parser.add_argument("--max-plies", type=int, default=None)
     parser.add_argument("--max-depth", type=int, default=None)
+    parser.add_argument("--opening-plies", type=int, default=None)
     parser.add_argument(
         "--target-mode",
         default=None,
@@ -75,6 +76,7 @@ def main() -> None:
         ("time_limit_ms", args.time_ms),
         ("max_plies", args.max_plies),
         ("max_depth", args.max_depth),
+        ("random_opening_plies", args.opening_plies),
         ("target_mode", args.target_mode),
         ("validation_fraction", args.validation_fraction),
     ):

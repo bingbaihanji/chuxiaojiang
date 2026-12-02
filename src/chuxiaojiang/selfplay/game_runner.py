@@ -39,6 +39,11 @@ class SelfPlayGame:
     samples: tuple[SelfPlaySample, ...]
     plies: int
 
+    @property
+    def content_key(self) -> str:
+        """着法+结果哈希；重复对局共享该键，用于划分时避免泄漏。"""
+        return self.game_id.rsplit("-", 1)[-1]
+
     def __post_init__(self) -> None:
         if self.plies != len(self.moves):
             raise ValueError(
@@ -78,6 +83,7 @@ class SelfPlayGameRunner:
         *,
         model_version: str = "unknown",
         run_id: str = "selfplay",
+        seed: int = 42,
         action_codec: ActionCodec | None = None,
         feature_codec: FeatureCodec | None = None,
     ) -> None:
@@ -87,6 +93,7 @@ class SelfPlayGameRunner:
         self.run_id = str(run_id)
         self.action_codec = action_codec or ActionCodec()
         self.feature_codec = feature_codec or FeatureCodec()
+        self._rng = np.random.default_rng(int(seed))
         self.search_config = SearchConfig(
             max_depth=config.max_depth,
             time_limit_ms=config.time_limit_ms,
@@ -129,6 +136,7 @@ class SelfPlayGameRunner:
                 break
             if result.best_move not in game.legal_moves():
                 raise ValueError(f"搜索返回非法着法: {result.best_move.iccs()}")
+            selected_move = self._choose_move(game, result)
 
             features, halfmove, in_check = self._encode(game)
             target = self._policy_target(game, result)
@@ -149,8 +157,8 @@ class SelfPlayGameRunner:
                     search_config_version=self.search_config_version,
                 )
             )
-            self._record_move(game, result.best_move)
-            game.make_move(result.best_move)
+            self._record_move(game, selected_move)
+            game.make_move(selected_move)
 
         self._flush_move_log()
         status = game.game_status()
@@ -186,6 +194,36 @@ class SelfPlayGameRunner:
             plies=len(moves),
         )
 
+    def _choose_move(self, game: GameState, result: SearchResult) -> Move:
+        """前 ``temperature_threshold`` 手按根节点分值采样，之后取最佳着法。
+
+        采样只改变自对弈的实际走子，不改变训练目标：硬目标仍记录
+        ``best_move``，软目标仍由根节点全部分值生成。这样既增加对局
+        多样性，又保持搜索增强标签的质量。
+        """
+        best = result.best_move
+        if best is None:
+            raise ValueError("搜索无最佳着法")
+        threshold = self.config.temperature_threshold
+        if threshold <= 0 or len(game.moves) >= threshold or not result.move_scores:
+            return best
+
+        legal = game.legal_moves()
+        if len(legal) <= 1:
+            return best
+        scores = {move: score for move, score in result.move_scores}
+        fallback = min((score for _, score in result.move_scores), default=result.score)
+        values = np.asarray(
+            [scores.get(move, fallback) for move in legal], dtype=np.float64
+        )
+        values -= values.max()
+        weights = np.exp(values / self.config.target_temperature_cp)
+        total = float(weights.sum())
+        if not np.isfinite(total) or total <= 0.0:
+            return best
+        index = int(self._rng.choice(len(legal), p=weights / total))
+        return legal[index]
+
     def _record_move(self, game: GameState, move: Move) -> None:
         """按回合缓存红方记谱，黑方落子后成对输出中文记谱。"""
         if not self.config.log_moves:
@@ -205,9 +243,9 @@ class SelfPlayGameRunner:
             logger.info("第{}回合: 黑: {}", round_number, notation)
         else:
             logger.info(
-                "{}\n{}",
+                "{}; 黑: {}",
                 format_round_move(round_number, RED, red_notation),
-                format_round_move(round_number, BLACK, notation),
+                notation,
             )
         self._pending_red = None
 

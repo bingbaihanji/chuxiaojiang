@@ -15,7 +15,7 @@
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
     <option name="SCRIPT_NAME" value="$PROJECT_DIR$/scripts/run_selfplay_iteration.py" />
-    <option name="PARAMETERS" value="--iteration 003 --games 100 --time-ms 20 --max-plies 60 --max-depth 6 --target-mode search_score_soft --device cuda --batch-size 32 --train-epochs 2 --promotion-games 100" />
+    <option name="PARAMETERS" value="--iteration 004 --games 300 --time-ms 20 --max-plies 80 --max-depth 6 --target-mode search_score_soft --opening-plies 4 --device cuda --batch-size 32 --train-epochs 4 --promotion-games 100 --promotion-mode search --promotion-time-ms 100 --promotion-opening-plies 4 --promotion-random-openings 20" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="false" />

@@ -29,6 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--time-ms", type=int, default=20)
     parser.add_argument("--max-plies", type=int, default=60)
     parser.add_argument("--max-depth", type=int, default=6)
+    parser.add_argument("--opening-plies", type=int, default=None)
     parser.add_argument(
         "--target-mode",
         default="best_move",
@@ -39,6 +40,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--train-epochs", type=int, default=1)
     parser.add_argument("--promotion-games", type=int, default=100)
+    parser.add_argument(
+        "--promotion-mode", default="policy", choices=("policy", "search")
+    )
+    parser.add_argument("--promotion-time-ms", type=int, default=100)
+    parser.add_argument("--promotion-opening-plies", type=int, default=0)
+    parser.add_argument("--promotion-random-openings", type=int, default=0)
     parser.add_argument("--skip-promotion", action="store_true")
     parser.add_argument("--current", type=Path, default=None)
     return parser.parse_args()
@@ -85,14 +92,16 @@ def main() -> None:
         raise SystemExit(f"候选模型目录非空，拒绝覆盖: {candidate_dir}")
 
     selfplay = SelfPlayConfig.from_mapping(config["selfplay"])
-    selfplay = replace(
-        selfplay,
-        games_per_iteration=args.games,
-        time_limit_ms=args.time_ms,
-        max_plies=args.max_plies,
-        max_depth=args.max_depth,
-        target_mode=args.target_mode,
-    )
+    selfplay_overrides = {
+        "games_per_iteration": args.games,
+        "time_limit_ms": args.time_ms,
+        "max_plies": args.max_plies,
+        "max_depth": args.max_depth,
+        "target_mode": args.target_mode,
+    }
+    if args.opening_plies is not None:
+        selfplay_overrides["random_opening_plies"] = args.opening_plies
+    selfplay = replace(selfplay, **selfplay_overrides)
     started = time.perf_counter()
     logger.info(
         "阶段 7 迭代 {} 开始：current={} games={} device={}",
@@ -168,7 +177,13 @@ def main() -> None:
             "--device",
             args.device,
             "--mode",
-            "policy",
+            args.promotion_mode,
+            "--time-ms",
+            str(args.promotion_time_ms),
+            "--random-opening-plies",
+            str(args.promotion_opening_plies),
+            "--random-openings",
+            str(args.promotion_random_openings),
             "--output",
             str(promotion_file),
         ]

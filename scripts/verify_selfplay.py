@@ -12,6 +12,7 @@ from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.move_generator import generate_legal
 from chuxiaojiang.data.loader import build_dataloader, dataset_version, list_shards
+from chuxiaojiang.evaluation.benchmark import build_random_openings, random_opening
 from chuxiaojiang.notation.chinese_notation import (
     format_chinese_move,
     format_round_move,
@@ -68,6 +69,18 @@ def _check_chinese_notation() -> None:
     print("中文记谱 OK")
 
 
+def _check_random_openings() -> None:
+    openings = build_random_openings(5, plies=4, seed=123)
+    assert len(openings) == 5
+    assert len(set(openings)) == 5
+    game = GameState()
+    for text in random_opening(4, seed=123):
+        move = Move.from_iccs(text)
+        assert move in game.legal_moves(), f"随机开局非法: {text}"
+        game.make_move(move)
+    print("随机开局 OK")
+
+
 def _consume(directory: Path) -> dict[str, int]:
     if not (directory / "manifest.json").is_file():
         raise AssertionError(f"缺少 manifest: {directory}")
@@ -102,6 +115,8 @@ def _check_generation(target_mode: str) -> None:
         enabled=True,
         games_per_iteration=2,
         replay_buffer_size=10_000,
+        temperature_threshold=2,
+        random_opening_plies=2,
         max_plies=5,
         time_limit_ms=5,
         max_depth=2,
@@ -159,6 +174,7 @@ def _check_soft_loss() -> None:
 
 def main() -> None:
     _check_chinese_notation()
+    _check_random_openings()
     _check_root_scores()
     _check_generation("best_move")
     _check_generation("search_score_soft")

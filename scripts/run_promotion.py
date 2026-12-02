@@ -7,7 +7,12 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from chuxiaojiang.evaluation.benchmark import OPENING_LINES, PolicyPlayer, SearchPlayer
+from chuxiaojiang.evaluation.benchmark import (
+    OPENING_LINES,
+    PolicyPlayer,
+    SearchPlayer,
+    build_random_openings,
+)
 from chuxiaojiang.evaluation.tournament import decide_promotion
 from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.search.search_config import SearchConfig
@@ -26,6 +31,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     parser.add_argument("--mode", default="policy", choices=("policy", "search"))
+    parser.add_argument("--random-opening-plies", type=int, default=0)
+    parser.add_argument("--random-openings", type=int, default=0)
     parser.add_argument("--output", type=Path, default=None)
     return parser.parse_args()
 
@@ -41,6 +48,18 @@ def main() -> None:
     for path in (candidate_path, current_path):
         if not path.is_file():
             raise SystemExit(f"缺少 checkpoint: {path}")
+
+    openings = list(OPENING_LINES)
+    if args.random_openings > 0:
+        openings.extend(
+            build_random_openings(
+                args.random_openings,
+                plies=args.random_opening_plies,
+                seed=args.seed,
+            )
+        )
+    if not openings:
+        raise SystemExit("晋级判定至少需要一条开局")
 
     candidate_evaluator = TorchEvaluator(candidate_path, device=args.device)
     current_evaluator = TorchEvaluator(current_path, device=args.device)
@@ -69,7 +88,7 @@ def main() -> None:
     decision = decide_promotion(
         candidate,
         current,
-        openings=OPENING_LINES,
+        openings=openings,
         games=args.games,
         max_plies=args.max_plies,
         time_ms=time_ms,
@@ -77,6 +96,9 @@ def main() -> None:
     )
     payload = asdict(decision)
     payload["mode"] = args.mode
+    payload["openings"] = len(openings)
+    payload["random_openings"] = args.random_openings
+    payload["random_opening_plies"] = args.random_opening_plies
     payload["candidate_checkpoint"] = str(candidate_path)
     payload["current_checkpoint"] = str(current_path)
     output = args.output or (

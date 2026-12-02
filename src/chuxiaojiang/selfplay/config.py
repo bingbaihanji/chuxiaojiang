@@ -17,6 +17,7 @@ class SelfPlayConfig:
     games_per_iteration: int = 100
     replay_buffer_size: int = 1_000_000
     temperature_threshold: int = 30
+    random_opening_plies: int = 0
     max_plies: int = 120
     time_limit_ms: int = 50
     max_depth: int = 8
@@ -38,6 +39,10 @@ class SelfPlayConfig:
         if self.temperature_threshold < 0:
             raise ValueError(
                 f"temperature_threshold 不得为负: {self.temperature_threshold}"
+            )
+        if self.random_opening_plies < 0:
+            raise ValueError(
+                f"random_opening_plies 不得为负: {self.random_opening_plies}"
             )
         if self.max_plies <= 0:
             raise ValueError(f"max_plies 必须为正: {self.max_plies}")
@@ -86,6 +91,9 @@ class SelfPlayConfig:
             ),
             temperature_threshold=int(
                 section.get("temperature_threshold", defaults.temperature_threshold)
+            ),
+            random_opening_plies=int(
+                section.get("random_opening_plies", defaults.random_opening_plies)
             ),
             max_plies=int(section.get("max_plies", defaults.max_plies)),
             time_limit_ms=int(section.get("time_limit_ms", defaults.time_limit_ms)),
