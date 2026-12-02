@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from chuxiaojiang.codec.action_codec import ActionCodec
@@ -21,6 +21,17 @@ from chuxiaojiang.search.transposition_table import TranspositionTable
 
 
 @dataclass(frozen=True)
+class SearchProgress:
+    """一层完整搜索结束时的进度快照，供协议层输出 info。"""
+
+    depth: int
+    score: int
+    nodes: int
+    elapsed_ms: float
+    pv: tuple[Move, ...] = ()
+
+
+@dataclass(frozen=True)
 class SearchResult:
     """一次搜索的结果；fallback=True 表示首层未完成、返回保守合法着法。"""
 
@@ -32,6 +43,7 @@ class SearchResult:
     tt_hits: int
     fallback: bool
     move_scores: tuple[tuple[Move, int], ...] = ()
+    pv: tuple[Move, ...] = ()
 
 
 class SearchEngine:
@@ -70,10 +82,17 @@ class SearchEngine:
         config: SearchConfig | None = None,
         *,
         should_stop: Callable[[], bool] | None = None,
+        banned_moves: Sequence[Move] = (),
+        on_iteration: Callable[[SearchProgress], None] | None = None,
     ) -> SearchResult:
-        """搜索当前局面；超时或收到停止请求时返回上一完整深度的最佳着法。"""
+        """搜索当前局面；超时或收到停止请求时返回上一完整深度的最佳着法。
+
+        ``banned_moves`` 只作用于根节点合法着法（UCCI banmoves）；全部着法
+        被禁时返回无最佳着法，由协议层输出 ``bestmove 0000``。
+        """
         limits = config or self.default_config
-        legal = game.legal_moves()
+        banned = frozenset(banned_moves)
+        legal = [move for move in game.legal_moves() if move not in banned]
         if not legal:
             return SearchResult(None, -MATE_SCORE, 0, 0, 0.0, 0, True)
 
@@ -94,6 +113,7 @@ class SearchEngine:
         fallback = RootResult(leaf_evaluator(game), legal[0])
         completed_depth = 0
         previous_score: int | None = None
+        last_pv: tuple[Move, ...] = ()
 
         for depth in range(1, limits.max_depth + 1):
             alpha, beta = self._root_window(limits, depth, previous_score)
@@ -113,6 +133,7 @@ class SearchEngine:
                         alpha=alpha,
                         beta=beta,
                         pvs=not limits.full_root_scores,
+                        root_moves=legal,
                     )
                 except SearchAbort:
                     result = None
@@ -136,6 +157,17 @@ class SearchEngine:
                 fallback = result
                 completed_depth = depth
             previous_score = result.score
+            last_pv = principal_variation(game, table, depth)
+            if on_iteration is not None:
+                on_iteration(
+                    SearchProgress(
+                        depth=depth,
+                        score=result.score,
+                        nodes=time_manager.nodes,
+                        elapsed_ms=time_manager.elapsed_ms(),
+                        pv=last_pv,
+                    )
+                )
             if abs(result.score) >= MATE_THRESHOLD:
                 break
             if time_manager.soft_stopped:
@@ -150,6 +182,7 @@ class SearchEngine:
             tt_hits=table.hits - hits_before,
             fallback=completed_depth == 0,
             move_scores=fallback.move_scores,
+            pv=last_pv,
         )
 
     def _root_window(
@@ -206,3 +239,28 @@ class SearchEngine:
                 f"evaluator policy 长度 {len(policy)} 与合法着法数 {len(moves)} 不一致"
             )
         return {move: float(probability) for move, probability in zip(moves, policy, strict=True)}
+
+
+def principal_variation(
+    game: GameState,
+    table: TranspositionTable,
+    max_plies: int,
+) -> tuple[Move, ...]:
+    """从 TT 最佳着法链提取 PV；只读 probe，不改变调用方局面。"""
+    moves: list[Move] = []
+    made = 0
+    try:
+        while len(moves) < max_plies:
+            entry = table.peek(game.board.zobrist_key)
+            if entry is None or entry.best_move is None:
+                break
+            move = entry.best_move
+            if move not in game.legal_moves():
+                break
+            moves.append(move)
+            game.make_move(move)
+            made += 1
+    finally:
+        for _ in range(made):
+            game.unmake_move()
+    return tuple(moves)

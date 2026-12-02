@@ -167,11 +167,17 @@ def _check_aspiration() -> None:
         policy_ordering=False,
         aspiration_min_depth=2,
     )
-    result = engine.search(game, config)
+    progress = []
+    result = engine.search(game, config, on_iteration=progress.append)
     assert result.best_move is not None
     assert result.depth >= 2
+    assert progress and progress[-1].depth == result.depth
+    assert progress[-1].pv and progress[-1].pv[0] == result.best_move
     assert game.fen() == START_FEN and not game.moves and not game.undo_stack
-    print(f"窄窗口 OK：depth={result.depth} nodes={result.nodes} score={result.score}")
+    print(
+        f"窄窗口 OK：depth={result.depth} nodes={result.nodes} "
+        f"score={result.score} pv={len(progress[-1].pv)}"
+    )
 
 
 def _check_nn_value() -> None:

@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import sys
 import threading
+from collections.abc import Callable, Sequence
 from typing import TextIO
 
 from chuxiaojiang.core.fen import START_FEN
+from chuxiaojiang.core.move import Move
 from chuxiaojiang.protocol.engine import ChessEngine, SearchLimits
+from chuxiaojiang.search.constants import MATE_SCORE, MATE_THRESHOLD
+from chuxiaojiang.search.search_engine import SearchProgress
 from chuxiaojiang.search.time_control import TimeBudget
 
 ENGINE_NAME = "ChuxiaoJiang"
@@ -34,6 +38,7 @@ class UcciSession:
         self._write_lock = threading.Lock()
         self._thread_lock = threading.Lock()
         self._search_thread: threading.Thread | None = None
+        self._ban_moves: tuple[Move, ...] = ()
 
     def run(self) -> None:
         """读取命令直到 quit 或输入结束。"""
@@ -63,6 +68,7 @@ class UcciSession:
             self._setoption(line)
         elif command == "position":
             self._stop_search(wait=True)
+            self._ban_moves = ()
             self._position(line)
         elif command == "go":
             self._go(line)
@@ -74,7 +80,9 @@ class UcciSession:
         elif command in ("ponderhit", "debug", "register"):
             pass
         elif command == "banmoves":
-            self._write("info string banmoves 尚未支持")
+            parsed = _parse_banmoves(line, self._write)
+            if parsed is not None:
+                self._ban_moves = parsed
         else:
             self._write(f"info string unknown command: {line}")
         return True
@@ -146,7 +154,11 @@ class UcciSession:
 
     def _go(self, line: str) -> None:
         try:
-            limits = _parse_go(line, side_to_move=self.engine.side_to_move)
+            limits = _parse_go(
+                line,
+                side_to_move=self.engine.side_to_move,
+                ban_moves=self._ban_moves,
+            )
         except ValueError as exc:
             self._write(f"info string go 参数非法: {exc}")
             return
@@ -164,7 +176,10 @@ class UcciSession:
 
     def _search_worker(self, limits: SearchLimits) -> None:
         try:
-            result = self.engine.search(limits)
+            result = self.engine.search(
+                limits,
+                on_iteration=self._write_info,
+            )
             move = result.best_move
             self._write(f"bestmove {move.iccs() if move is not None else '0000'}")
         except Exception as exc:  # 引擎异常必须转成 bestmove，避免 GUI 挂死
@@ -174,6 +189,9 @@ class UcciSession:
             with self._thread_lock:
                 if self._search_thread is threading.current_thread():
                     self._search_thread = None
+
+    def _write_info(self, progress: SearchProgress) -> None:
+        self._write(_format_info(progress))
 
     def _stop_search(self, *, wait: bool) -> None:
         with self._thread_lock:
@@ -185,7 +203,48 @@ class UcciSession:
             thread.join(timeout=5.0)
 
 
-def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
+def _parse_banmoves(
+    line: str,
+    write: Callable[[str], None],
+) -> tuple[Move, ...] | None:
+    """解析 banmoves；空参数表示清空禁用列表，非法着法返回 None。"""
+    tokens = line.split()[1:]
+    if not tokens:
+        return ()
+    try:
+        return tuple(Move.from_iccs(token) for token in tokens)
+    except ValueError as exc:
+        write(f"info string banmoves 非法: {exc}")
+        return None
+
+
+def _format_info(progress: SearchProgress) -> str:
+    """把一层搜索进度格式化为 UCCI info 行。"""
+    score = progress.score
+    if abs(score) >= MATE_THRESHOLD:
+        plies = max(0, MATE_SCORE - abs(score))
+        mate_moves = max(1, (plies + 1) // 2)
+        signed = mate_moves if score > 0 else -mate_moves
+        score_text = f"mate {signed}"
+    else:
+        score_text = f"cp {score}"
+    elapsed_ms = max(progress.elapsed_ms, 1e-6)
+    nps = int(progress.nodes * 1000.0 / elapsed_ms)
+    text = (
+        f"info depth {progress.depth} score {score_text} "
+        f"nodes {progress.nodes} nps {nps} time {int(round(progress.elapsed_ms))}"
+    )
+    if progress.pv:
+        text += " pv " + " ".join(move.iccs() for move in progress.pv)
+    return text
+
+
+def _parse_go(
+    line: str,
+    *,
+    side_to_move: int,
+    ban_moves: Sequence[Move] = (),
+) -> SearchLimits:
     """解析 UCCI go 参数；未知参数尽量跳过，不把 GUI 挂死。"""
     tokens = line.split()[1:]
     time_ms: int | None = None
@@ -264,6 +323,7 @@ def _parse_go(line: str, *, side_to_move: int) -> SearchLimits:
         nodes=nodes,
         infinite=infinite,
         use_default_time=not specified,
+        ban_moves=tuple(ban_moves),
     )
 
 

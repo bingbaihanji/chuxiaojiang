@@ -36,10 +36,16 @@ class TranspositionTable:
         self.stores = 0
 
     def probe(self, key: int) -> TTEntry | None:
-        """命中同 key 条目返回，否则 None。"""
+        """命中同 key 条目返回，否则 None；计入命中统计。"""
+        entry = self.peek(key)
+        if entry is not None:
+            self.hits += 1
+        return entry
+
+    def peek(self, key: int) -> TTEntry | None:
+        """同 probe 但不计入命中；供 PV 提取等只读场景使用。"""
         entry = self._entries[key % self._capacity]
         if entry is not None and entry.key == key:
-            self.hits += 1
             return entry
         return None
 

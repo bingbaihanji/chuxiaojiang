@@ -564,7 +564,7 @@ External GUI → UCCI Adapter → Engine API
 
 **核心命令**：`ucci / isready / setoption / position / go / stop / quit / ponderhit / banmoves / id / ucciok / bestmove`。具体兼容范围以 UCCI 规范与目标 GUI 实测为准。
 
-**实现入口（Python MVP）**：`scripts/run_ucci.py`（或 `python -m chuxiaojiang.cli.engine`）启动标准输入/输出 UCCI 进程；安装包后也可直接调用 `chuxiaojiang-engine`。`protocol/engine.py` 提供与协议解耦的 `ChessEngine` API，`protocol/ucci.py` 负责命令解析和后台搜索线程。已支持 `ucci`、`isready`、`setoption name Hash`、`position startpos/fen`、`go time/movetime/wtime/btime/winc/binc/movestogo/depth/nodes/infinite`、`stop`、`quit`；`banmoves` 暂返回 unsupported，`info` 行暂未输出。停止请求按节点检查并立即返回上一完整深度。
+**实现入口（Python MVP）**：`scripts/run_ucci.py`（或 `python -m chuxiaojiang.cli.engine`）启动标准输入/输出 UCCI 进程；安装包后也可直接调用 `chuxiaojiang-engine`。`protocol/engine.py` 提供与协议解耦的 `ChessEngine` API，`protocol/ucci.py` 负责命令解析和后台搜索线程。已支持 `ucci`、`isready`、`setoption name Hash`、`position startpos/fen`、`go time/movetime/wtime/btime/winc/binc/movestogo/depth/nodes/infinite`、`stop`、`quit`、`banmoves`；每个完成深度输出 `info depth/score/nodes/nps/time/pv`。停止请求按节点检查并立即返回上一完整深度。
 
 ONNX 推理入口：`scripts/export_onnx.py` 导出 checkpoint，`network/onnx_evaluator.py` 通过同一 Evaluator Protocol 接入搜索；Torch/ONNX 后端由 `--backend torch|onnx` 切换。详细命令矩阵与 native 边界见 `docs/05-引擎接口与协议.md`。
 
@@ -703,7 +703,7 @@ evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
 | 七：自对弈 RL | Self-Play、Replay Buffer、搜索增强标签、晋级、迭代 | 形成持续迭代闭环 |
 | 八：工程优化 | C++ 搜索核心、ONNX、UCCI、模型导出、文档 | 可独立部署接入 GUI |
 
-**MVP 范围**：规则引擎、FEN/ICCS、CBL/PGN 解析、动作编码、ResNet 双头、监督学习、Alpha-Beta、NN 评估与排序、置换表、静态搜索、Elo 测试。自对弈 RL、MCTS、C++ 搜索、GPU 批量推理留到后续；ONNX 与 Python UCCI MVP 已完成，`banmoves`、`info` 输出、native 加速与目标 GUI 联调留到后续。
+**MVP 范围**：规则引擎、FEN/ICCS、CBL/PGN 解析、动作编码、ResNet 双头、监督学习、Alpha-Beta、NN 评估与排序、置换表、静态搜索、Elo 测试。自对弈 RL、MCTS、C++ 搜索、GPU 批量推理留到后续；ONNX 与 Python UCCI MVP 已完成，`banmoves`、`info` 输出已补齐，native 加速与目标 GUI 联调留到后续。
 
 ---
 

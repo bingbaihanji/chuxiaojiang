@@ -68,14 +68,22 @@ def _check_session(engine: ChessEngine) -> None:
         "ucci\n"
         "isready\n"
         "position startpos\n"
+        "banmoves b2b9\n"
         "go depth 2\n"
         "isready\n"
         "quit\n"
     )
+    def delayed_commands():
+        for command in commands.splitlines():
+            yield command + "\n"
+            if command.startswith("go "):
+                # 真实 GUI 会等待 bestmove；用延时模拟，避免 quit 抢先 stop。
+                time.sleep(0.5)
+
     output = io.StringIO()
     session = UcciSession(
         engine,
-        input_stream=io.StringIO(commands),
+        input_stream=delayed_commands(),
         output_stream=output,
     )
     session.run()
@@ -83,8 +91,20 @@ def _check_session(engine: ChessEngine) -> None:
     assert "ucciok" in text
     assert "readyok" in text
     assert "bestmove " in text
+    assert "info depth " in text
+    assert "bestmove b2b9" not in text
     assert "unknown command" not in text
-    print("UCCI 会话 OK")
+    print("UCCI 会话 OK：info 与 banmoves 生效")
+
+
+def _check_ban_all(engine: ChessEngine) -> None:
+    engine.set_position(START_FEN, ())
+    banned = tuple(GameState(START_FEN).legal_moves())
+    result = engine.search(
+        SearchLimits(depth=1, use_default_time=False, ban_moves=banned)
+    )
+    assert result.best_move is None
+    print(f"全部根着法禁用 OK：banned={len(banned)}")
 
 
 def _check_go_parser() -> None:
@@ -136,6 +156,7 @@ def main() -> None:
     engine = _check_engine()
     _check_stop(engine)
     _check_session(engine)
+    _check_ban_all(engine)
     _check_go_parser()
     _check_process()
     print("UCCI PASS")

@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from chuxiaojiang.core.fen import START_FEN
@@ -16,7 +16,7 @@ from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.network.evaluator import Evaluator
 from chuxiaojiang.search.search_config import SearchConfig
-from chuxiaojiang.search.search_engine import SearchEngine, SearchResult
+from chuxiaojiang.search.search_engine import SearchEngine, SearchProgress, SearchResult
 
 INFINITE_DEPTH = 64
 
@@ -36,6 +36,7 @@ class SearchLimits:
     nodes: int | None = None
     infinite: bool = False
     use_default_time: bool = True
+    ban_moves: tuple[Move, ...] = ()
 
     def __post_init__(self) -> None:
         if self.time_ms is not None and self.time_ms <= 0:
@@ -90,14 +91,22 @@ class ChessEngine:
         with self._result_lock:
             self._last_result = None
 
-    def search(self, limits: SearchLimits | None = None) -> SearchResult:
+    def search(
+        self,
+        limits: SearchLimits | None = None,
+        *,
+        on_iteration: Callable[[SearchProgress], None] | None = None,
+    ) -> SearchResult:
         """在当前局面的副本上搜索；停止请求通过 :meth:`stop` 透传。"""
+        effective = limits or SearchLimits()
         game = self._build_game()
-        config = self._config_for(limits or SearchLimits())
+        config = self._config_for(effective)
         result = self._search_engine.search(
             game,
             config,
             should_stop=self._stop_event.is_set,
+            banned_moves=effective.ban_moves,
+            on_iteration=on_iteration,
         )
         with self._result_lock:
             self._last_result = result

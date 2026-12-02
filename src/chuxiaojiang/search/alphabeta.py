@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from chuxiaojiang.core.game_state import GameState
@@ -44,10 +44,11 @@ def search_root(
     alpha: int = -INF,
     beta: int = INF,
     pvs: bool = True,
+    root_moves: Sequence[Move] | None = None,
 ) -> RootResult:
     """完成一个深度的根搜索；超时抛 SearchAbort（局面已完整回退）。"""
     time_manager.tick()
-    legal = game.legal_moves()
+    legal = list(root_moves) if root_moves is not None else game.legal_moves()
     if not legal:
         return RootResult(-MATE_SCORE, None)
     key = game.board.zobrist_key
