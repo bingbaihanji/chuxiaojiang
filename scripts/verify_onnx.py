@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -22,18 +23,24 @@ from export_onnx import export_checkpoint  # noqa: E402
 
 
 def main() -> None:
-    if not CHECKPOINT.is_file():
-        raise SystemExit(f"缺少 checkpoint: {CHECKPOINT}")
+    parser = argparse.ArgumentParser(description="ONNX/Torch 对齐自检")
+    parser.add_argument("--checkpoint", type=Path, default=CHECKPOINT)
+    args = parser.parse_args()
+    checkpoint = (
+        args.checkpoint if args.checkpoint.is_absolute() else ROOT / args.checkpoint
+    )
+    if not checkpoint.is_file():
+        raise SystemExit(f"缺少 checkpoint: {checkpoint}")
     with tempfile.TemporaryDirectory(dir=ROOT / "logs") as temporary:
         output = Path(temporary) / "current.onnx"
-        export_checkpoint(CHECKPOINT, output, opset=17)
+        export_checkpoint(checkpoint, output, opset=17)
         onnx_evaluator = ONNXEvaluator(output)
 
         game = GameState(START_FEN)
         features = FeatureCodec().encode(game)
         actions = [ActionCodec().encode(move) for move in game.legal_moves()]
         torch_policy, torch_value = TorchEvaluator(
-            CHECKPOINT, device="cpu"
+            checkpoint, device="cpu"
         ).evaluate(features, actions)
         onnx_policy, onnx_value = onnx_evaluator.evaluate(features, actions)
 

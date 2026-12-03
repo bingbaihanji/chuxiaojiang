@@ -11,12 +11,14 @@ from chuxiaojiang.network.evaluator import TorchEvaluator
 from chuxiaojiang.network.onnx_evaluator import ONNXEvaluator
 from chuxiaojiang.protocol.engine import ChessEngine
 from chuxiaojiang.protocol.ucci import configure_console, run_stdio
+from chuxiaojiang.search.opening_book import OpeningBook
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.training.config import load_config
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHECKPOINT = ROOT / "checkpoints" / "current" / "current.pt"
 DEFAULT_ONNX = ROOT / "checkpoints" / "onnx" / "current.onnx"
+DEFAULT_BOOK = ROOT / "assets" / "opening_book.json"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -36,6 +38,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--time-ms", type=int, default=None, help="默认每步时限")
     parser.add_argument("--depth", type=int, default=None, help="默认搜索深度")
     parser.add_argument("--config-dir", type=Path, default=None, help="YAML 配置目录")
+    parser.add_argument(
+        "--book",
+        type=Path,
+        default=None,
+        help="开局库 JSON；默认 assets/opening_book.json",
+    )
     return parser.parse_args(argv)
 
 
@@ -63,6 +71,9 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("--time-ms 必须为正")
     if args.depth is not None and args.depth <= 0:
         raise SystemExit("--depth 必须为正")
+    book_path = _resolve(args.book) if args.book is not None else DEFAULT_BOOK
+    if args.book is not None and not book_path.is_file():
+        raise SystemExit(f"缺少开局库: {book_path}")
 
     config_dir = _resolve(args.config_dir) if args.config_dir is not None else ROOT / "configs"
     config = load_config(config_dir)
@@ -90,7 +101,12 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
         print(f"模型加载失败: {exc}", file=sys.stderr, flush=True)
         raise SystemExit(1) from exc
-    engine = ChessEngine(evaluator, search_config=search_config)
+    opening_book = OpeningBook(book_path) if book_path.is_file() else None
+    engine = ChessEngine(
+        evaluator,
+        search_config=search_config,
+        opening_book=opening_book,
+    )
     run_stdio(engine)
 
 

@@ -43,7 +43,13 @@ def _check_config(config: dict) -> None:
     model = build_model(config["model"])
     optimizer = build_optimizer(model, training)
     scheduler = build_scheduler(optimizer, training, int(training["epochs"]))
-    assert scheduler.T_max == int(training["epochs"])
+    warmup = int(training["scheduler"].get("warmup_epochs", 0))
+    if warmup:
+        from torch.optim.lr_scheduler import SequentialLR
+
+        assert isinstance(scheduler, SequentialLR)
+    else:
+        assert scheduler.T_max == int(training["epochs"])
     print("配置/优化器/调度器 OK")
 
 

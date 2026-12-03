@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 from pathlib import Path
 
 import torch
 
+from chuxiaojiang.codec.action_codec import ActionCodec
 from chuxiaojiang.codec.feature_codec import (
     BOARD_H,
     BOARD_W,
@@ -28,6 +30,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--opset", type=int, default=17)
+    parser.add_argument(
+        "--value-only",
+        action="store_true",
+        help="额外导出只输出 value 的 ONNX（搜索叶子评估用）",
+    )
+    parser.add_argument(
+        "--actions-bin",
+        type=Path,
+        default=None,
+        help="额外导出二进制动作表（默认 assets/action_map/actions.bin）",
+    )
     return parser.parse_args()
 
 
@@ -43,11 +56,36 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+class _ValueOnly(torch.nn.Module):
+    """ONNX 导出用的 value-only 包装，避免直接导出绑定方法。"""
+
+    def __init__(self, model: torch.nn.Module) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, features: torch.Tensor) -> torch.Tensor:
+        return self.model.value_only(features)
+
+
+def _write_actions_bin(path: Path) -> None:
+    """写出 2086 动作表：magic + size + (from_sq,to_sq) uint16。"""
+    codec = ActionCodec()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as handle:
+        handle.write(b"CXJACT01")
+        handle.write(struct.pack("<I", codec.size))
+        for action in range(codec.size):
+            move = codec.decode(action)
+            handle.write(struct.pack("<HH", move.from_sq, move.to_sq))
+
+
 def export_checkpoint(
     checkpoint_path: Path,
     output: Path,
     *,
     opset: int = 17,
+    value_only: bool = False,
+    actions_bin: Path | None = None,
 ) -> dict[str, object]:
     """导出并写元数据；调用方负责路径存在性与参数校验。"""
     checkpoint = load_checkpoint(checkpoint_path, map_location="cpu")
@@ -72,7 +110,7 @@ def export_checkpoint(
         dynamo=False,
     )
 
-    metadata = {
+    metadata: dict[str, object] = {
         "format": "chuxiaojiang-onnx-v1",
         "source_checkpoint": str(checkpoint_path),
         "onnx_sha256": _sha256_file(output),
@@ -83,6 +121,27 @@ def export_checkpoint(
         "outputs": ["policy_logits", "value"],
         "opset": opset,
     }
+    if value_only:
+        value_output = output.with_name(output.stem + "_value.onnx")
+        value_model = _ValueOnly(model).eval()
+        torch.onnx.export(
+            value_model,
+            dummy,
+            str(value_output),
+            input_names=["features"],
+            output_names=["value"],
+            dynamic_axes={"features": {0: "batch"}, "value": {0: "batch"}},
+            opset_version=opset,
+            do_constant_folding=True,
+            dynamo=False,
+        )
+        metadata["value_only_onnx"] = str(value_output)
+        metadata["value_only_sha256"] = _sha256_file(value_output)
+    if actions_bin is not None:
+        _write_actions_bin(actions_bin)
+        metadata["actions_bin"] = str(actions_bin)
+        metadata["actions_bin_sha256"] = _sha256_file(actions_bin)
+
     metadata_path = output.with_suffix(".json")
     metadata_path.write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
@@ -99,9 +158,23 @@ def main() -> None:
     if args.opset <= 0:
         raise SystemExit(f"opset 必须为正: {args.opset}")
     output = _resolve(args.output)
-    metadata = export_checkpoint(checkpoint_path, output, opset=args.opset)
+    actions_bin = (
+        _resolve(args.actions_bin)
+        if args.actions_bin is not None
+        else ROOT / "assets" / "action_map" / "actions.bin"
+    )
+    metadata = export_checkpoint(
+        checkpoint_path,
+        output,
+        opset=args.opset,
+        value_only=args.value_only,
+        actions_bin=actions_bin,
+    )
     print(json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True))
     print(f"ONNX: {output}")
+    if args.value_only:
+        print(f"Value-only ONNX: {output.with_name(output.stem + '_value.onnx')}")
+    print(f"动作表: {actions_bin}")
     print(f"元数据: {output.with_suffix('.json')}")
 
 

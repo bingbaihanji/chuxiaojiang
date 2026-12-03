@@ -8,7 +8,8 @@ from pathlib import Path
 from chuxiaojiang.codec.action_codec import ActionCodec
 from chuxiaojiang.codec.feature_codec import FeatureCodec
 from chuxiaojiang.core.fen import START_FEN, parse_fen
-from chuxiaojiang.core.game_state import GameState
+from chuxiaojiang.core.game_state import GameResult, GameState
+from chuxiaojiang.core.move import Move
 from chuxiaojiang.core.move_generator import generate_legal
 from chuxiaojiang.core.piece import BLACK
 from chuxiaojiang.core.rule_validator import is_in_check
@@ -51,6 +52,20 @@ def _check_tt() -> None:
     table.store(43, 1, 30, TTFlag.LOWER, None)
     assert table.probe(43) is not None
     print("置换表 OK")
+
+
+def _check_perpetual_check() -> None:
+    fen = "4k4/9/9/9/4R4/9/9/9/9/5K3 b - - 0 1"
+    moves = ("e9d9", "e5d5", "d9e9", "d5e5", "e9d9", "e5d5", "d9e9", "d5e5")
+    game = GameState(fen)
+    for text in moves:
+        move = Move.from_iccs(text)
+        assert move in game.legal_moves(), text
+        game.make_move(move)
+    status = game.game_status()
+    assert status.result == GameResult.BLACK_WIN, status
+    assert status.reason == "perpetual_check", status
+    print("长将判定 OK：红方连续将军判负")
 
 
 def _check_mate() -> None:
@@ -243,6 +258,7 @@ def main() -> None:
     _check_tt()
     _check_config()
     _check_persistent_tt()
+    _check_perpetual_check()
     _check_mate()
     _check_clock()
     _check_node_cap()

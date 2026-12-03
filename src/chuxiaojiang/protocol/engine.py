@@ -15,6 +15,7 @@ from chuxiaojiang.core.fen import START_FEN
 from chuxiaojiang.core.game_state import GameState
 from chuxiaojiang.core.move import Move
 from chuxiaojiang.network.evaluator import Evaluator
+from chuxiaojiang.search.opening_book import OpeningBook
 from chuxiaojiang.search.search_config import SearchConfig
 from chuxiaojiang.search.search_engine import SearchEngine, SearchProgress, SearchResult
 
@@ -65,9 +66,11 @@ class ChessEngine:
         evaluator: Evaluator | None,
         *,
         search_config: SearchConfig | None = None,
+        opening_book: OpeningBook | None = None,
     ) -> None:
         self._search_engine = SearchEngine(evaluator)
         self._search_config = search_config or SearchConfig()
+        self._opening_book = opening_book
         self._fen = START_FEN
         self._moves: tuple[str, ...] = ()
         self._stop_event = threading.Event()
@@ -100,6 +103,25 @@ class ChessEngine:
         """在当前局面的副本上搜索；停止请求通过 :meth:`stop` 透传。"""
         effective = limits or SearchLimits()
         game = self._build_game()
+        if self._opening_book is not None and len(self._moves) < self._opening_book.max_plies:
+            banned = frozenset(effective.ban_moves)
+            legal = [move for move in game.legal_moves() if move not in banned]
+            if legal:
+                book_move = self._opening_book.pick(game.fen(), legal)
+                if book_move is not None:
+                    result = SearchResult(
+                        best_move=book_move,
+                        score=0,
+                        depth=0,
+                        nodes=0,
+                        elapsed_ms=0.0,
+                        tt_hits=0,
+                        fallback=False,
+                        pv=(book_move,),
+                    )
+                    with self._result_lock:
+                        self._last_result = result
+                    return result
         config = self._config_for(effective)
         result = self._search_engine.search(
             game,
