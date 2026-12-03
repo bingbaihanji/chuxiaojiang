@@ -78,7 +78,6 @@ chuxiaojiang/
 ├── data/chessmanual/       本地棋谱（CBL/PGN，需自行准备）
 ├── datasets/               构建产物（git 忽略）
 ├── checkpoints/            模型产物（git 忽略）
-├── docs/                   设计与使用文档
 ├── logs/                   训练/评测日志（git 忽略）
 ├── scripts/                数据、训练、自对弈、评测、引擎入口
 └── src/chuxiaojiang/
@@ -348,22 +347,6 @@ verify_onnx.py          Torch/ONNX 对齐
 - 竞赛级规则细则（如“一将一闲”、60 回合自然限着）仍可继续完善；
 - C++ 原生搜索与 C++ ONNX 推理尚未实现（计划中）；
 - 仓库不附带训练数据、棋谱版权素材或模型 checkpoint。
-
-详细路线见 `docs/02-开发路线图.md`，使用说明见 `docs/08-项目使用说明.md`，ONNX/C++ 方案见 `docs/09-ONNX部署与C++接入.md`。
-
-## 文档
-
-| 文档 | 内容 |
-| --- | --- |
-| `docs/01-环境搭建.md` | Python/uv/CUDA 环境 |
-| `docs/02-开发路线图.md` | 阶段目标与历史结果 |
-| `docs/03-数据规范.md` | 棋谱格式、清洗、划分 |
-| `docs/04-开发约定.md` | 模块依赖与 checkpoint 契约 |
-| `docs/05-引擎接口与协议.md` | Engine API、UCCI、ONNX |
-| `docs/06-Pikafish架构借鉴.md` | Pikafish 对比与取舍 |
-| `docs/07-beta模型与GUI接入.md` | beta 模型与 GUI 接入记录 |
-| `docs/08-项目使用说明.md` | 训练、自对弈、UCCI 使用 |
-| `docs/09-ONNX部署与C++接入.md` | ONNX 契约与 C++ 方案 |
 
 ## 数据与许可
 

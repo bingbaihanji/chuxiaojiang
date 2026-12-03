@@ -27,3 +27,8 @@ checkpoints/*
 !checkpoints/.gitkeep
 logs/*
 !logs/.gitkeep
+
+# IDE / 本地开发文档 / 私用棋谱（不随仓库发布）
+.idea/
+docs/
+data/chessmanual/
