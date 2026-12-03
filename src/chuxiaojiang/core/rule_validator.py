@@ -6,6 +6,11 @@
 """
 
 from chuxiaojiang.core.board import BoardState
+from chuxiaojiang.core.geometry import (
+    HORSE_ATTACKERS,
+    ORTHOGONAL_RAYS,
+    PAWN_ATTACK_SOURCES,
+)
 from chuxiaojiang.core.piece import (
     BLACK,
     BLACK_CANNON,
@@ -21,39 +26,13 @@ from chuxiaojiang.core.piece import (
     RED_PAWN,
     RED_ROOK,
 )
-from chuxiaojiang.notation.iccs import (
-    BOARD_FILES,
-    BOARD_RANKS,
-    BOARD_SIZE,
-    square_file,
-    square_index,
-    square_rank,
-)
-
-# 横竖四方向：(文件增量, 行增量)
-_ORTHOGONAL_STEPS: tuple[tuple[int, int], ...] = ((1, 0), (-1, 0), (0, 1), (0, -1))
-# 马的 8 个日字位移（从马位指向目标格）
-_HORSE_STEPS: tuple[tuple[int, int], ...] = (
-    (1, 2),
-    (2, 1),
-    (-1, 2),
-    (-2, 1),
-    (1, -2),
-    (2, -1),
-    (-1, -2),
-    (-2, -1),
-)
+from chuxiaojiang.notation.iccs import BOARD_FILES, BOARD_SIZE
 
 _ROOK_BY_SIDE = {RED: RED_ROOK, BLACK: BLACK_ROOK}
 _CANNON_BY_SIDE = {RED: RED_CANNON, BLACK: BLACK_CANNON}
 _KING_BY_SIDE = {RED: RED_KING, BLACK: BLACK_KING}
 _HORSE_BY_SIDE = {RED: RED_HORSE, BLACK: BLACK_HORSE}
 _PAWN_BY_SIDE = {RED: RED_PAWN, BLACK: BLACK_PAWN}
-
-
-def _in_board(file: int, rank: int) -> bool:
-    """文件/行是否落在 9×10 棋盘内。"""
-    return 0 <= file < BOARD_FILES and 0 <= rank < BOARD_RANKS
 
 
 def _validate_side(side: int) -> None:
@@ -91,66 +70,44 @@ def is_square_attacked(board: BoardState, square: int, by_side: int) -> bool:
         )
     _validate_side(by_side)
 
-    target_file = square_file(square)
-    target_rank = square_rank(square)
     squares = board.squares
-
     rook = _ROOK_BY_SIDE[by_side]
     cannon = _CANNON_BY_SIDE[by_side]
     king = _KING_BY_SIDE[by_side]
 
-    # 车 / 炮 / 将帅照面：沿横竖四方向扫描
-    for step_file, step_rank in _ORTHOGONAL_STEPS:
-        file = target_file + step_file
-        rank = target_rank + step_rank
-        screen_seen = False
-        while _in_board(file, rank):
-            piece = squares[square_index(file, rank)]
-            if piece != EMPTY:
-                if not screen_seen:
-                    # 第一个棋子直接挡路：车可攻击；仅纵向存在将帅照面
-                    if piece == rook or (step_file == 0 and piece == king):
-                        return True
-                    # 任意棋子都可作为炮架，继续越过它扫描
-                    screen_seen = True
-                else:
-                    # 炮架之后的第二个棋子：己方炮可隔子攻击，随后停止
-                    if piece == cannon:
-                        return True
-                    break
-            file += step_file
-            rank += step_rank
+    # 车 / 炮 / 将帅照面：沿预计算射线扫描
+    for ray in ORTHOGONAL_RAYS[square]:
+        length = len(ray)
+        index = 0
+        while index < length and squares[ray[index]] == EMPTY:
+            index += 1
+        if index >= length:
+            continue
+        first_square = ray[index]
+        first_piece = squares[first_square]
+        if first_piece == rook:
+            return True
+        # 将帅照面只在同一文件（纵向）成立
+        if first_piece == king and first_square % BOARD_FILES == square % BOARD_FILES:
+            return True
+        # 第一个非空格是炮架，越过它检查第二个非空格是否为炮
+        index += 1
+        while index < length and squares[ray[index]] == EMPTY:
+            index += 1
+        if index < length and squares[ray[index]] == cannon:
+            return True
 
-    # 马：反向枚举马位，并校验马腿（马位沿 2 格方向相邻的格）为空
+    # 马：反向索引马位，并校验马腿为空
     horse = _HORSE_BY_SIDE[by_side]
-    for step_file, step_rank in _HORSE_STEPS:
-        horse_file = target_file - step_file
-        horse_rank = target_rank - step_rank
-        if not _in_board(horse_file, horse_rank):
-            continue
-        if squares[square_index(horse_file, horse_rank)] != horse:
-            continue
-        if abs(step_file) == 2:
-            leg_file, leg_rank = horse_file + step_file // 2, horse_rank
-        else:
-            leg_file, leg_rank = horse_file, horse_rank + step_rank // 2
-        if squares[square_index(leg_file, leg_rank)] == EMPTY:
+    for horse_square, leg_square in HORSE_ATTACKERS[square]:
+        if squares[horse_square] == horse and squares[leg_square] == EMPTY:
             return True
 
-    # 兵/卒：前向来源（红兵上行、黑卒下行）与过河后的横向来源
+    # 兵/卒：反向索引可攻击该格的位置
     pawn = _PAWN_BY_SIDE[by_side]
-    forward_source_rank = target_rank - 1 if by_side == RED else target_rank + 1
-    if _in_board(target_file, forward_source_rank):
-        if squares[square_index(target_file, forward_source_rank)] == pawn:
+    for pawn_square in PAWN_ATTACK_SOURCES[by_side][square]:
+        if squares[pawn_square] == pawn:
             return True
-    # 横向攻击的来源行与目标行相同：红兵过河后 rank >= 5，黑卒过河后 rank <= 4
-    crossed = target_rank >= 5 if by_side == RED else target_rank <= 4
-    if crossed:
-        for file_delta in (-1, 1):
-            file = target_file + file_delta
-            if _in_board(file, target_rank):
-                if squares[square_index(file, target_rank)] == pawn:
-                    return True
 
     return False
 

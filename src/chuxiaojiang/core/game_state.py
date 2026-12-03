@@ -72,6 +72,17 @@ class GameState:
         """判断走法是否为当前合法着法之一（线性扫描，MVP 够用）。"""
         return move in self.legal_moves()
 
+    @property
+    def side_in_check(self) -> bool:
+        """当前走子方是否被将军。
+
+        走子后 ``make_move`` 已记录同一判定，搜索叶子直接复用，避免重复
+        扫描全盘；尚未走子时按棋盘现算。
+        """
+        if self.check_flags:
+            return self.check_flags[-1]
+        return is_in_check(self.board)
+
     def make_move(self, move: Move) -> None:
         """走子并记录历史；不校验合法性，调用方须先经 legal_moves/is_legal 校验。"""
         undo = self.board.make_move_unchecked(move)

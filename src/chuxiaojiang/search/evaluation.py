@@ -66,15 +66,34 @@ def _position_bonus(piece: int, square: int) -> int:
     return 0
 
 
-def evaluate(board: BoardState) -> int:
-    """当前走子方视角评估；红方为正，黑方为负。"""
-    total = 0
-    for square in range(BOARD_SIZE):
-        piece = board.squares[square]
+def _build_piece_square_table() -> tuple[tuple[int, ...], ...]:
+    """按棋子编码预计算“子力 + 位置”分值，避免评估热路径重复计算。"""
+    table: list[tuple[int, ...]] = [()] * 15
+    table[7] = (0,) * BOARD_SIZE  # 空棋子占位，评估时不会读取
+    for piece in range(-7, 8):
         if piece == 0:
             continue
-        value = PIECE_VALUES[piece_type(piece)] + _position_bonus(piece, square)
-        total += value if piece > 0 else -value
+        sign = 1 if piece > 0 else -1
+        value = PIECE_VALUES[abs(piece)]
+        table[piece + 7] = tuple(
+            sign * (value + _position_bonus(piece, square))
+            for square in range(BOARD_SIZE)
+        )
+    return tuple(table)
+
+
+_PIECE_SQUARE = _build_piece_square_table()
+
+
+def evaluate(board: BoardState) -> int:
+    """当前走子方视角评估；红方为正，黑方为负。"""
+    squares = board.squares
+    table = _PIECE_SQUARE
+    total = 0
+    for square in range(BOARD_SIZE):
+        piece = squares[square]
+        if piece != 0:
+            total += table[piece + 7][square]
     return total if board.side_to_move == RED else -total
 
 
