@@ -70,6 +70,7 @@ evaluation/：竞技场、Elo、晋级判定
 
 ```text
 chuxiaojiang/
+├── LICENSE
 ├── configs/                 YAML 实验配置
 ├── assets/
 │   ├── action_map/         2086 动作字典、actions.bin
@@ -175,8 +176,6 @@ search.evaluation_backend              # handcrafted / network
 selfplay.target_mode                   # best_move / search_score_soft
 selfplay.mirror_augmentation           # 自对弈镜像样本
 ```
-
-> 开源/换机提示：`pyproject.toml` 的 `[tool.uv] cache-dir` 目前是作者本机绝对路径，发布前应改为 `.uv-cache` 或删除该项。
 
 ## 本地部署
 
@@ -298,6 +297,14 @@ chuxiaojiang-engine --backend torch --device cuda
 
 ### 7. ONNX 导出
 
+先安装可选依赖：
+
+```bash
+uv sync --extra onnx
+```
+
+导出：
+
 ```bash
 python scripts/export_onnx.py \
   --checkpoint checkpoints/beta/楚小将-beta.pt \
@@ -360,6 +367,6 @@ verify_onnx.py          Torch/ONNX 对齐
 
 ## 数据与许可
 
-- `data/chessmanual/` 的 CBL/PGN 棋谱、`assets/` 中来自第三方素材的文件，请自行确认版权与再分发许可；
-- 代码开源前请补充 `LICENSE` 文件，并确认棋谱/模型的授权；
+- 代码采用 **MIT License**，见 [LICENSE](LICENSE)；
+- `data/chessmanual/` 的 CBL/PGN 棋谱、`assets/` 中来自第三方素材的文件不在 MIT 授权范围内，请自行确认版权与再分发许可；
 - 模型 checkpoint 不随仓库分发，需按本文流程自行训练或另行提供下载。
