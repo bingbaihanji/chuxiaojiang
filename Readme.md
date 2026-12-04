@@ -1,196 +1,76 @@
 # 楚小将 ChuxiaoJiang
 
-中国象棋 AI 训练平台与 UCCI 引擎。使用 Python + PyTorch 做规则、数据和模型研究，通过 UCCI 协议接入外部象棋 GUI。
+楚小将是一个用于训练、分析和对弈中国象棋 AI 的 Python 项目。它把 CBL/PGN 棋谱和模型自对弈产生的棋谱转换为统一数据集，训练 Policy/Value 双头 ResNet，并导出 ONNX 模型供外部程序使用。
 
-项目当前处于 MVP / 持续迭代阶段：规则、数据、训练、自对弈、搜索、UCCI 和 ONNX 导出的链路已经打通；模型棋力仍在早期，详见 [项目状态](#项目状态)。
+项目包含 UCCI 引擎入口；GUI 端是独立的 C++ 项目，本仓库只负责训练、搜索和导出模型包，不修改 GUI 代码。
 
-## 功能
+## 你能用它做什么
 
-- 中国象棋规则：走法生成、将军/将死/困毙、重复局面、长将判负；
-- CBL / PGN 棋谱解析、回放校验、按局划分数据集；
-- 2086 维动作编码 + 19 通道特征编码；
-- ResNet 双头网络（Policy + Value）；
-- 监督学习、验证指标、checkpoint 版本管理；
-- Alpha-Beta / PVS 搜索、持久置换表、静态搜索、时间控制；
-- 自对弈数据生成、混合数据训练、镜像增强、模型晋级；
-- UCCI 引擎：`info`/PV、`banmoves`、软硬时限、开局库；
-- ONNX 导出：完整 policy/value 与 value-only 模型；
-- C++ GUI 通过 ONNX Runtime 推理，内置 negamax/PVS + 置换表 + 重复判定搜索；
-- 棋谱开局库构建与开局查询。
+- 导入自己的 CBL / PGN 棋谱，校验合法性并构建训练数据集。
+- 用历史棋谱训练初始 Policy/Value 模型。
+- 使用当前模型进行网络叶节点搜索自对弈，生成新的训练棋谱。
+- 混合历史棋谱与最近自对弈数据继续训练候选模型。
+- 让候选模型与当前模型竞技；通过统计门槛后再人工推进当前模型。
+- 导出包含 ONNX、动作表和完整性 manifest 的模型包。
 
-## 技术栈
+## 训练逻辑
 
-| 分类 | 技术 |
-| --- | --- |
-| 语言 | Python 3.12 |
-| 深度学习 | PyTorch 2.x（CUDA / BF16） |
-| 数值与数据 | NumPy、NPZ |
-| 配置 | PyYAML |
-| 日志 | Loguru、TensorBoard |
-| 代码质量 | Ruff |
-| 推理部署 | PyTorch、ONNX Runtime（可选） |
-| 外部协议 | UCCI |
-| 依赖管理 | `pyproject.toml` + `uv.lock` |
-| 未来优化 | C++ / pybind11 搜索加速（未实现） |
-
-## 架构
+训练数据的本质都是下面的监督样本：
 
 ```text
-外部 GUI / CLI
-      │ UCCI 文本
-      ▼
-protocol/ucci.py ──► protocol/engine.py
-                          │
-                          ▼
-                     search/  ──► Evaluator Protocol
-                                      │
-                    ┌─────────────────┴─────────────────┐
-                    ▼                                   ▼
-            network/evaluator.py                手写评估 / 开局库
-            Torch / ONNX
-                    │
-                    ▼
-             network/resnet.py
-
-core/ + codec/：棋盘、规则、FEN/ICCS、动作编码、特征编码
-data/：CBL/PGN → 校验 → 数据集
-training/：监督训练 → checkpoints
-selfplay/：自对弈 → NPZ → 训练
-evaluation/：竞技场、Elo、晋级判定
+局面特征 (19 x 10 x 9)
+        -> Policy 标签：该局面应走的着法或搜索得到的着法分布
+        -> Value 标签：当前走子方最终胜/和/负，取值 +1 / 0 / -1
 ```
 
-依赖方向：
+数据有两种来源：
 
-- `core` 不依赖 PyTorch；
-- `codec` 不依赖搜索和训练；
-- `search` 只通过 `Evaluator` Protocol 使用网络；
-- `protocol` 只负责 UCCI 文本和线程，不感知网络实现；
-- `training` / `selfplay` / `evaluation` 作为上层模块组合底层能力。
+| 来源 | 着法标签 | Value 标签 | 作用 |
+| --- | --- | --- | --- |
+| 历史棋谱 | 人类/赛事棋谱实际下一着 | 棋谱最终结果 | 让模型学习基本布局、常见走法和人类棋风 |
+| 自对弈棋谱 | 当前模型搜索得到的最佳着或软分布 | 自对弈终局结果 | 让模型逐步适应自身搜索方式和当前棋力 |
 
-## 目录结构
+完整闭环如下：
 
 ```text
-chuxiaojiang/
-├── LICENSE
-├── configs/                 YAML 实验配置
-├── assets/
-│   ├── action_map/         2086 动作字典、actions.bin
-│   └── opening_book.json   棋谱开局库
-├── data/chessmanual/       本地棋谱（CBL/PGN，需自行准备）
-├── datasets/               构建产物（git 忽略）
-├── checkpoints/            模型产物（git 忽略）
-├── logs/                   训练/评测日志（git 忽略）
-├── scripts/                数据、训练、自对弈、评测、引擎入口
-└── src/chuxiaojiang/
-    ├── core/               规则与局面
-    ├── notation/           FEN/ICCS/中文记谱
-    ├── codec/              动作编码与特征编码
-    ├── data/               棋谱解析、样本构建、DataLoader
-    ├── network/            ResNet、Evaluator、ONNX、模型注册
-    ├── search/             搜索、置换表、时间、开局库
-    ├── training/           训练循环、损失、优化器、调度器
-    ├── selfplay/           自对弈与样本收集
-    ├── evaluation/         竞技场、Elo、晋级
-    ├── protocol/           Engine API、UCCI 适配
-    └── cli/                数据转换、引擎进程入口
+自己的 CBL/PGN 棋谱
+        |
+        v
+数据转换、去重、合法性回放、训练/验证/测试切分
+        |
+        v
+监督训练 -> 初始模型 current.pt
+        |
+        v
+网络叶节点搜索自对弈 -> 新的自对弈棋谱数据
+        |
+        v
+历史棋谱 + 本轮/历史自对弈数据 -> 候选模型 latest.pt
+        |
+        v
+候选模型 vs 当前模型的固定开局、双方换色竞技
+        |
+        +-- 未达到统计门槛：保留记录，不替换 current.pt
+        |
+        +-- 达到统计门槛：人工确认后更新 current.pt，进入下一轮
 ```
 
-## 核心 Python 文件
+`best.pt` 是离线验证指标最优的训练期快照；真正决定模型能否晋级的是竞技结果，而不是单纯的 Top-1 准确率。
 
-### 规则与编码
-
-| 文件 | 作用 |
-| --- | --- |
-| `core/board.py` | 90 格棋盘、Make/Unmake、Zobrist |
-| `core/move_generator.py` | 伪合法/合法着法生成 |
-| `core/rule_validator.py` | 将军、将帅照面等规则检查 |
-| `core/game_state.py` | 对局状态、历史、终局判定 |
-| `core/repetition.py` | 三次重复与长将判定 |
-| `notation/iccs.py` | ICCS/UCCI 坐标转换 |
-| `notation/chinese_notation.py` | 中文记谱 |
-| `codec/action_codec.py` | 2086 动作 ID 编解码与镜像 |
-| `codec/feature_codec.py` | 19 通道特征编码 |
-
-### 数据与训练
-
-| 文件 | 作用 |
-| --- | --- |
-| `data/parsers/cbl.py` | CBL 解析 |
-| `data/parsers/pgn.py` | PGN 解析 |
-| `data/validator.py` | 逐手回放与合法性清洗 |
-| `data/sample_builder.py` | 棋局 → 训练样本与镜像增强 |
-| `data/dataset.py` | 按局划分、分片写出、manifest |
-| `data/loader.py` | NPZ 流式读取、混合目标 collate |
-| `network/resnet.py` | ResNet 双头网络 |
-| `network/evaluator.py` | Torch 评估器与统一 Evaluator 接口 |
-| `network/onnx_evaluator.py` | ONNX Runtime 评估器 |
-| `training/trainer.py` | 训练/验证循环、AMP、checkpoint |
-| `training/losses.py` | Policy CE + Value MSE |
-| `training/scheduler.py` | Cosine + warmup |
-| `training/checkpoint.py` | 15 字段 checkpoint 契约 |
-| `network/model_registry.py` | latest / best / training 版本管理 |
-
-### 搜索、自对弈与协议
-
-| 文件 | 作用 |
-| --- | --- |
-| `search/search_engine.py` | 迭代加深、持久 TT、aspiration |
-| `search/negamax.py` | Negamax + PVS |
-| `search/quiescence.py` | 静态搜索 |
-| `search/transposition_table.py` | 置换表与将杀分归一化 |
-| `search/time_manager.py` | 软/硬时限与停止请求 |
-| `search/time_control.py` | UCCI 时间参数分配 |
-| `search/opening_book.py` | 开局库查询 |
-| `search/leaf_evaluator.py` | 可选网络叶子评估 |
-| `selfplay/selfplay_runner.py` | 一期自对弈生成 |
-| `selfplay/game_runner.py` | 单局决策与样本目标 |
-| `selfplay/sample_collector.py` | 自对弈 NPZ 写出 |
-| `evaluation/arena.py` | 单局/红黑互换/计分 |
-| `evaluation/tournament.py` | 循环赛与晋级 |
-| `protocol/engine.py` | 进程内 `ChessEngine` API |
-| `protocol/ucci.py` | UCCI 命令与后台搜索线程 |
-| `cli/engine.py` | UCCI 进程入口（Torch/ONNX） |
-| `cli/convert_data.py` | 棋谱 → 数据集 CLI |
-
-## 配置
-
-`configs/` 按 `default → model → training → search → selfplay` 加载；后加载文件的顶层段整段替换，**不是深合并**。
-
-| 文件 | 作用 |
-| --- | --- |
-| `configs/default.yaml` | 项目、棋盘、动作、数据、训练、搜索、自对弈、评估的默认配置 |
-| `configs/model.yaml` | 网络结构：通道数、残差块、policy 大小 |
-| `configs/training.yaml` | batch、workers、epochs、AdamW、cosine/warmup、BF16、checkpoint 指标 |
-| `configs/search.yaml` | 深度、时间、TT、静态搜索、叶子评估后端、aspiration |
-| `configs/selfplay.yaml` | 对局数、随机开局、目标模式、镜像增强、验证集比例 |
-
-常用字段：
-
-```yaml
-project.seed: 42                       # 全局随机种子
-model.channels / residual_blocks       # 网络容量
-data.split                             # 按局划分比例
-training.batch_size / workers          # 训练资源
-training.scheduler.warmup_epochs       # 学习率预热
-search.evaluation_backend              # handcrafted / network
-selfplay.target_mode                   # best_move / search_score_soft
-selfplay.mirror_augmentation           # 自对弈镜像样本
-```
-
-## 本地部署
+## 环境与拉取项目
 
 要求：
 
-- Python 3.12；
-- `uv`；
-- 可选 NVIDIA GPU + CUDA（CPU 也可运行推理与搜索）。
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/)
+- 可选 NVIDIA GPU + CUDA；CPU 也可以运行，但自对弈和训练会更慢
 
 ```bash
 git clone <repo-url>
 cd chuxiaojiang
 ```
 
-使用项目内缓存，避免污染系统环境：
+Linux/macOS：
 
 ```bash
 export UV_PYTHON_INSTALL_DIR="$PWD/.uv-python"
@@ -206,84 +86,275 @@ $env:UV_CACHE_DIR="$PWD\.uv-cache"
 uv sync
 ```
 
-### 1. 构建数据集
-
-把 CBL/PGN 放到 `data/chessmanual/`，然后：
+导出或校验 ONNX 时安装可选依赖：
 
 ```bash
-python -m chuxiaojiang.cli.convert_data \
-  --input data/chessmanual \
-  --output datasets/processed \
+uv sync --extra onnx
+```
+
+以下命令均建议使用 `uv run python`，确保使用项目锁定的 Python 环境与依赖。
+
+## 目录说明
+
+```text
+chuxiaojiang/
+|-- configs/                 配置文件
+|-- data/chessmanual/        放入自己的 CBL / PGN 原始棋谱
+|-- datasets/processed/      转换后的历史棋谱数据集
+|-- datasets/selfplay/       每轮自对弈生成的数据集与 pool.json
+|-- checkpoints/             latest、best、历史训练和自对弈候选模型
+|-- target/                  可交付给 GUI 或其他 ONNX Runtime 程序的模型包
+|-- assets/action_map/       冻结的 2086 维动作字典
+|-- scripts/                 数据、训练、自对弈、竞技、导出和验证入口
+`-- src/chuxiaojiang/        核心实现
+```
+
+`datasets/`、`checkpoints/`、`logs/` 和自己的原始棋谱通常不应提交到仓库。
+
+## 配置方法
+
+配置按以下顺序加载：
+
+```text
+configs/default.yaml
+    -> configs/model.yaml
+    -> configs/training.yaml
+    -> configs/search.yaml
+    -> configs/selfplay.yaml
+```
+
+后四个文件中出现的顶层段会整体替换 `default.yaml` 中同名段。因此修改模型结构时同时检查 `default.yaml` 和 `model.yaml`；修改训练参数时以 `training.yaml` 为准。
+
+每个字段已在 YAML 文件中写有中文注释。实际最常需要修改的是：
+
+| 目的 | 配置位置 | 建议 |
+| --- | --- | --- |
+| 改模型大小 | `model.channels`、`model.residual_blocks` | 初期保持 `128/6`；确认数据和竞技闭环稳定后再做对比实验 |
+| 改显存占用 | `training.batch_size`、`training.workers` | 显存不足先降低 batch；Windows 出现内存映射问题时将 workers 设为 `0` |
+| 改训练时长 | `training.epochs`、学习率和 scheduler | 每次只改一个变量，保留 checkpoint 和竞技结果以便比较 |
+| 改搜索强度 | `search.max_depth`、`time_limit_ms`、TT 大小 | 自对弈、竞技和部署应分别按用途设置 |
+| 启用网络 Value | `search.evaluation_backend`、`selfplay.evaluation_backend` | 推荐保持 `network`，让 Value Head 真正参与自对弈和竞技 |
+| 改自对弈标签 | `selfplay.target_mode` | 初期使用 `best_move`；搜索稳定后可实验 `search_score_soft` |
+| 保留历史自对弈 | `selfplay_pool.history_runs`、`history_repeat` | 默认混入最近 3 个 run；数据量很大时按磁盘和训练时长调小 |
+
+不要随意修改以下契约字段：
+
+- `model.input_channels`：必须与 19 通道 `FeatureCodec` 对应。
+- `model.policy_size`、`action.size`、动作字典哈希：必须与 `assets/action_map/` 和 GUI 使用的 `actions.bin` 一致。
+- 动作字典或特征编码变化时，旧数据集、checkpoint 和 ONNX 包不能与新版本混用。
+
+## 用自己的棋谱训练第一个模型
+
+### 1. 准备棋谱
+
+将自己的 `.cbl`、`.pgn` 文件放到任意目录。例如：
+
+```text
+data/chessmanual/
+|-- tournament_2024.cbl
+|-- club_games.pgn
+`-- archive/
+    `-- older_games.pgn
+```
+
+转换器会递归读取目录。棋谱必须是合法中国象棋对局；转换时会回放每一步，隔离非法局面和非法着法，并在 manifest 中记录失败原因。
+
+请只使用自己拥有训练和再分发权限的数据。项目代码采用 MIT License，但棋谱、赛事资料和模型权重的版权不由代码许可证自动覆盖。
+
+### 2. 转换为数据集
+
+```powershell
+uv run python -m chuxiaojiang.cli.convert_data `
+  --input data/chessmanual `
+  --output datasets/processed `
   --config configs/default.yaml
 ```
 
-输出 `datasets/processed/{train,validation,test}/shard_*.npz` 和 `manifest.json`。
+输出结构：
 
-### 2. 监督训练
+```text
+datasets/processed/
+|-- train/shard_*.npz
+|-- validation/shard_*.npz
+|-- test/shard_*.npz
+`-- manifest.json
+```
 
-```bash
-python scripts/train_supervised.py \
-  --data-root datasets/processed \
-  --epochs 6 \
-  --batch-size 256 \
-  --workers 0 \
+`manifest.json` 记录动作字典哈希、特征版本、数据切分、分片哈希、来源和解析失败信息。训练前不要手工修改其中任何内容。
+
+### 3. 监督训练
+
+先根据显存调整 `configs/training.yaml` 的 `batch_size`、`workers`、`epochs`，再启动：
+
+```powershell
+uv run python scripts/train_supervised.py `
+  --data-root datasets/processed `
+  --epochs 100 `
+  --batch-size 256 `
+  --workers 0 `
   --device cuda
 ```
 
-- `workers=0` 可避免 Windows 页面文件不足导致的 WinError 1455；
-- 混合自对弈数据时追加 `--extra-data-root datasets/selfplay/xxx`；
-- 从旧模型继续训练使用 `--init-checkpoint` 或 `--resume`。
+CPU 示例：
 
-模型写入 `checkpoints/<checkpoint-dir>/`，checkpoint 不入库。
-
-### 3. 自对弈
-
-```bash
-python scripts/run_selfplay.py \
-  --games 100 \
-  --time-ms 50 \
-  --max-plies 120 \
-  --opening-plies 4 \
-  --target-mode best_move \
-  --device cuda \
-  --checkpoint checkpoints/current/current.pt \
-  --output datasets/selfplay/my_run
+```powershell
+uv run python scripts/train_supervised.py `
+  --data-root datasets/processed `
+  --epochs 10 `
+  --batch-size 32 `
+  --workers 0 `
+  --device cpu
 ```
 
-单期闭环：
+训练产物位于 `checkpoints/`：
 
-```bash
-python scripts/run_selfplay_iteration.py --iteration 005 --games 100 ...
+```text
+checkpoints/
+|-- latest/latest.pt           每个 epoch 原子更新的最新模型
+|-- best/best.pt               离线验证指标最优的模型
+`-- training/epoch_XXXX.pt     周期保存的历史模型
 ```
 
-### 4. 开局库
+首次训练完成后，选择一个确认可用的模型作为自对弈当前模型。PowerShell 示例：
 
-```bash
-python scripts/build_opening_book.py \
-  --max-plies 16 \
-  --min-count 3
+```powershell
+New-Item -ItemType Directory -Force checkpoints/current
+Copy-Item checkpoints/best/best.pt checkpoints/current/current.pt
 ```
 
-生成 `assets/opening_book.json`；UCCI 引擎启动时自动加载。
+后续只有在竞技报告显示 `promote: true` 时，才建议用同样方式将候选模型更新为 `checkpoints/current/current.pt`。
 
-### 5. 评测与晋级
+## 自对弈与迭代训练
 
-```bash
-python scripts/run_promotion.py \
-  --candidate checkpoints/selfplay/iteration_005/best/best.pt \
-  --current checkpoints/current/current.pt \
-  --games 100 \
-  --mode search
+### 只生成自对弈数据
+
+下面命令用当前模型生成数据，但不训练候选模型：
+
+```powershell
+uv run python scripts/run_selfplay.py `
+  --games 100 `
+  --time-ms 50 `
+  --max-depth 8 `
+  --max-plies 120 `
+  --target-mode best_move `
+  --device cuda `
+  --checkpoint checkpoints/current/current.pt `
+  --output datasets/selfplay/manual_run
 ```
 
-候选模型不会自动覆盖 current；需要胜率与置信区间达标。
+`best_move` 将搜索最佳着作为硬 Policy 标签。`search_score_soft` 会保存合法根节点着法的搜索分数分布，数据更大、生成更慢，建议在基本闭环稳定后再使用。
 
-### 6. UCCI 引擎
+### 推荐：运行完整单轮闭环
 
-```bash
-python scripts/run_ucci.py \
-  --backend torch \
-  --checkpoint checkpoints/beta/楚小将-beta.pt \
+下例生成 500 局自对弈、混合自己的历史棋谱训练一轮候选模型，并进行网络叶节点竞技：
+
+```powershell
+uv run python scripts/run_selfplay_iteration.py `
+  --iteration 001 `
+  --games 500 `
+  --time-ms 100 `
+  --max-depth 8 `
+  --max-plies 120 `
+  --device cuda `
+  --batch-size 128 `
+  --train-epochs 1 `
+  --extra-data-root datasets/processed `
+  --promotion-mode search `
+  --promotion-games 400 `
+  --promotion-time-ms 300
+```
+
+这一轮会：
+
+1. 使用 `checkpoints/current/current.pt` 进行 500 局自对弈。
+2. 写入 `datasets/selfplay/iteration_001/`，并记录模型 SHA-256、搜索配置和数据 manifest。
+3. 自动登记 `datasets/selfplay/pool.json`，训练时按 `selfplay_pool` 配置混入近期历史自对弈 run。
+4. 使用本轮自对弈数据、`datasets/processed` 中的历史棋谱和历史自对弈数据训练候选模型。
+5. 将候选 `checkpoints/selfplay/iteration_001/latest/latest.pt` 与当前模型进行双方换色竞技。
+6. 写出 `logs/selfplay/iteration_001.json` 和竞技报告；不会自动覆盖 `current.pt`。
+
+下一轮应使用未占用的编号，例如 `--iteration 002`。脚本会拒绝覆盖已有的自对弈数据或候选目录。
+
+仅想检查自对弈和训练流程、暂时跳过竞技时可加入：
+
+```text
+--skip-promotion
+```
+
+### 如何判断候选是否晋级
+
+竞技报告会包含 `promote`、得分率和 Wilson 置信区间。只有 `promote: true` 才表示候选在固定开局、双方换色条件下达到当前统计门槛。
+
+例如报告为真后，人工更新 current：
+
+```powershell
+Copy-Item checkpoints/selfplay/iteration_001/latest/latest.pt `
+  checkpoints/current/current.pt -Force
+```
+
+保留旧 checkpoint 和报告，便于回退与复盘。不要仅因 `best.pt` 的验证 Top-1 更高就替换 current。
+
+## 单独竞技与基准
+
+手动比较两个 checkpoint：
+
+```powershell
+uv run python scripts/run_promotion.py `
+  --candidate checkpoints/selfplay/iteration_001/latest/latest.pt `
+  --current checkpoints/current/current.pt `
+  --mode search `
+  --evaluation-backend network `
+  --games 400 `
+  --time-ms 300 `
+  --device cuda
+```
+
+`--mode search --evaluation-backend network` 很重要：这会让双方都使用 Policy 排序和 Value Head 叶节点估值；`policy` 模式只能比较走法概率，不能完整反映搜索棋力。
+
+可用下列指标观察训练是否健康：
+
+- `val_top1` / `val_policy_loss`：棋谱下一着拟合情况。
+- `val_value_mae`：Value 预测误差。
+- `val_value_brier`、`val_value_ece`：Value 转为胜率后的概率校准情况。
+- 竞技报告中的 `score_rate`、置信区间和 `promote`：实际候选是否优于当前模型。
+- 自对弈和搜索日志中的深度、节点数、耗时与 TT 命中数：搜索吞吐和配置是否合理。
+
+## 导出 ONNX 模型包
+
+安装 ONNX 依赖后，将当前或指定 checkpoint 打包到 `target/`：
+
+```powershell
+uv sync --extra onnx
+uv run python package.py --checkpoint checkpoints/current/current.pt --output-dir target
+```
+
+模型包包含：
+
+```text
+target/
+|-- model.onnx          Policy + Value 模型
+|-- model_value.onnx    Value-only 模型（默认生成）
+|-- actions.bin         2086 维动作表
+|-- manifest.json       特征版本、动作字典哈希和所有文件 SHA-256
+`-- README.txt          部署说明
+```
+
+导出后校验包完整性和真实 ONNX 推理：
+
+```powershell
+uv run python scripts/verify_model_package.py --package-dir target
+```
+
+外部 ONNX Runtime 程序应同时读取 `manifest.json` 和 `actions.bin`，并拒绝特征版本、动作字典哈希或文件 SHA-256 不一致的包。
+
+## UCCI 引擎入口
+
+使用 PyTorch checkpoint：
+
+```powershell
+uv run python scripts/run_ucci.py `
+  --backend torch `
+  --checkpoint checkpoints/current/current.pt `
   --device cuda
 ```
 
@@ -293,64 +364,31 @@ python scripts/run_ucci.py \
 chuxiaojiang-engine --backend torch --device cuda
 ```
 
-支持 `ucci/isready/position/go/stop/quit`、`info depth/score/nodes/nps/time/pv`、`banmoves`。
+支持 `ucci`、`isready`、`position`、`go`、`stop`、`quit`、`banmoves`，并输出 `info depth/score/nodes/nps/time/pv`。
 
-### 7. ONNX 导出
+## 常用验证命令
 
-先安装可选依赖：
-
-```bash
-uv sync --extra onnx
+```powershell
+uv run python scripts/verify_perft.py --games 20
+uv run python scripts/verify_feature_codec.py
+uv run python scripts/verify_action_coverage.py
+uv run python scripts/verify_dataset.py
+uv run python scripts/verify_training.py
+uv run python scripts/verify_search.py
+uv run python scripts/verify_selfplay.py
+uv run python scripts/verify_selfplay_pool.py
+uv run python scripts/verify_ucci.py
+uv run python scripts/verify_model_package.py --package-dir target
 ```
 
-导出：
+## 项目边界与当前状态
 
-```bash
-python scripts/export_onnx.py \
-  --checkpoint checkpoints/beta/楚小将-beta.pt \
-  --output checkpoints/onnx/beta.onnx \
-  --value-only
-```
+- `core/` 与 `codec/` 不依赖 PyTorch，负责棋规、FEN/ICCS、动作与特征契约。
+- `training/` 负责训练、验证和 checkpoint；`selfplay/` 负责生成新的训练棋谱；`evaluation/` 负责竞技和晋级统计。
+- `search/` 通过统一 Evaluator 接口使用 Torch 或 ONNX 模型。
+- 当前实现是 Python Alpha-Beta/PVS + Policy/Value 网络，适合研究、训练闭环和功能验证；大规模自对弈前应先用固定基准与竞技报告确认每项改动的收益。
+- 仓库不附带训练数据、赛事棋谱或 checkpoint；请自行确认数据和模型的使用权。
 
-输出完整 ONNX、value-only ONNX、`assets/action_map/actions.bin`。
+## 许可证
 
-## 验证脚本
-
-项目未使用 pytest；以 `scripts/verify_*.py` 做人工/脚本辅助验证：
-
-```text
-verify_perft.py         规则与 Make/Unmake
-verify_feature_codec.py 19 通道特征
-verify_dataset.py       数据集可复现/无泄漏
-verify_network.py       网络与 checkpoint
-verify_training.py      训练配置与产物
-verify_search.py        搜索、TT、长将、NN 叶子
-verify_arena.py         竞技场与 Elo
-verify_selfplay.py      自对弈与混合目标
-verify_ucci.py          UCCI/stop/info/banmoves
-verify_onnx.py          Torch/ONNX 对齐
-```
-
-## 项目状态
-
-已实现：
-
-- 规则、数据、ResNet、监督训练、Alpha-Beta/PVS、持久 TT；
-- 自对弈数据闭环、镜像增强、混合数据训练；
-- UCCI 引擎、`info`/PV、`banmoves`、软硬时限；
-- ONNX 导出与 Python 推理对齐；
-- 开局库与棋谱统计。
-
-尚未完成/仍早期：
-
-- 模型棋力仍处早期，当前模型尚未形成稳定晋级；
-- 自对弈规模较小，强化学习闭环刚打通；
-- 竞赛级规则细则（如“一将一闲”、60 回合自然限着）仍可继续完善；
-- C++ GUI 已接入 ONNX 推理 + negamax/PVS + TT + 重复/长将判定；开局库与更深层性能仍待完善；
-- 仓库不附带训练数据、棋谱版权素材或模型 checkpoint。
-
-## 数据与许可
-
-- 代码采用 **MIT License**，见 [LICENSE](LICENSE)；
-- `data/chessmanual/` 的 CBL/PGN 棋谱、`assets/` 中来自第三方素材的文件不在 MIT 授权范围内，请自行确认版权与再分发许可；
-- 模型 checkpoint 不随仓库分发，需按本文流程自行训练或另行提供下载。
+项目代码采用 [MIT License](LICENSE)。第三方棋谱、模型权重和赛事资料的许可证需要分别遵守。
