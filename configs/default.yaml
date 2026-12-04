@@ -1,70 +1,109 @@
-project: {name: ChuxiaoJiang, version: 0.1.0, seed: 42}
-board: {width: 9, height: 10}
-action: {encoding: ucci_dictionary, version: 1, size: 2086, dictionary_sha256: ede978506e45e60048af6321edfc23a8ca96b3b79ec8187dc2ed9a80e212dea0}
+# 基础配置。加载时会被 model/training/search/selfplay.yaml 中同名顶层段整体覆盖。
+
+project:
+  name: ChuxiaoJiang                 # 项目名称，仅用于日志和产物标识。
+  version: 0.1.0                     # 配置/工程版本标识，不参与网络结构。
+  seed: 42                           # NumPy、PyTorch、数据切分和随机开局的基础随机种子。
+
+board:
+  width: 9                           # 象棋棋盘列数；当前为固定规则元数据。
+  height: 10                         # 象棋棋盘行数；当前为固定规则元数据。
+
+action:
+  encoding: ucci_dictionary          # 策略动作编码格式；当前使用 ICCS/UCCI 着法字典。
+  version: 1                         # 动作字典协议版本，变更时必须重训并更新 GUI 契约。
+  size: 2086                         # Policy Head 输出维度，必须与 actions.json/actions.bin 一致。
+  dictionary_sha256: ede978506e45e60048af6321edfc23a8ca96b3b79ec8187dc2ed9a80e212dea0  # 冻结动作字典内容哈希。
+
 model:
-  architecture: resnet_policy_value
-  input_channels: 19
-  channels: 128
-  residual_blocks: 6
-  policy_size: 2086
+  architecture: resnet_policy_value  # 当前唯一支持的双头 ResNet 架构名称。
+  input_channels: 19                 # FeatureCodec 输出通道数；修改需提升 feature_version。
+  channels: 128                      # 主干残差块的卷积通道数，越大模型越慢、容量越高。
+  residual_blocks: 6                 # 主干残差块数量，越深训练和推理成本越高。
+  policy_size: 2086                  # Policy Head 输出大小，必须等于动作字典 size。
+
 data:
-  processed_dir: datasets/processed
-  value_loss_weight: {A: 1.0, B: 0.0}   # B 层可配置上调，建议上限 0.3
-  augmentation: {rotate180_swap_color: true}
-  split: {train: 0.90, validation: 0.05, test: 0.05}
+  processed_dir: datasets/processed  # 默认监督棋谱数据集目录，需包含 manifest.json 和 split 子目录。
+  value_loss_weight:
+    A: 1.0                           # A 类高可信棋谱的 Value Loss 样本权重。
+    B: 0.0                           # B 类低可信/结果不可靠棋谱的 Value Loss 权重；0 表示只训练其 Policy。
+  augmentation:
+    rotate180_swap_color: true       # 数据转换时是否写入 180 度旋转并交换红黑的镜像样本。
+  split:
+    train: 0.90                      # 棋谱数据集训练集比例。
+    validation: 0.05                 # 棋谱数据集验证集比例。
+    test: 0.05                       # 棋谱数据集测试集比例。
+
 training:
-  stage: supervised
-  batch_size: 256
-  workers: 1
-  epochs: 100
-  optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
-  scheduler: {name: cosine, eta_min: 0.0, warmup_epochs: 1, warmup_start_factor: 0.1}
-  policy_weight: 1.0
-  value_weight: 1.0
-  mixed_precision: true
-  mixed_precision_dtype: bfloat16
-  gradient_clip: 1.0
-  log_interval: 50
-  validation_interval: 1
-  checkpoint_interval: 5
-  checkpoint_dir: checkpoints
-  log_dir: logs/tensorboard
-  run_name: supervised
-  best_metric: val_top1
-  best_mode: max
+  stage: supervised                  # 训练阶段标签，写入 checkpoint；可为 supervised/selfplay/search_enhanced。
+  batch_size: 256                    # 每次优化的样本数，受 GPU 显存限制。
+  workers: 1                          # DataLoader 工作进程数；Windows 内存不足时建议设为 0。
+  epochs: 100                         # 本次训练的总 epoch 数。
+  optimizer:
+    name: AdamW                      # 优化器类型；当前仅支持 AdamW。
+    learning_rate: 0.001             # AdamW 初始学习率。
+    weight_decay: 0.0001             # AdamW 权重衰减系数。
+  scheduler:
+    name: cosine                     # 学习率调度器；当前仅支持 cosine。
+    eta_min: 0.0                     # 余弦退火结束时的最小学习率。
+    warmup_epochs: 1                 # 线性 warmup 的 epoch 数；不会超过总 epoch 减一。
+    warmup_start_factor: 0.1         # warmup 起点相对初始学习率的比例。
+  policy_weight: 1.0                 # 总损失中 Policy 交叉熵的权重。
+  value_weight: 1.0                  # 总损失中 Value MSE 的权重。
+  mixed_precision: true              # CUDA 上是否开启自动混合精度。
+  mixed_precision_dtype: bfloat16    # 混合精度数据类型；可为 bfloat16 或 float16。
+  gradient_clip: 1.0                 # 全局梯度范数裁剪阈值；0 表示关闭。
+  log_interval: 50                   # 每处理多少个 batch 输出一次训练日志。
+  validation_interval: 1             # 每隔多少个 epoch 执行一次验证。
+  checkpoint_interval: 5             # 每隔多少个 epoch 保存一次 training/ 历史 checkpoint。
+  checkpoint_dir: checkpoints        # checkpoint 注册表根目录。
+  log_dir: logs/tensorboard          # TensorBoard 日志根目录。
+  run_name: supervised               # TensorBoard 子目录名称。
+  best_metric: val_top1              # 训练期 best.pt 的离线选择指标；不决定 current 模型晋级。
+  best_mode: max                     # best_metric 的优化方向；可为 max 或 min。
+
 search:
-  algorithm: alphabeta
-  max_depth: 12
-  time_limit_ms: 3000
-  soft_time_limit_ms: 0
-  max_nodes: 0
-  transposition_table_mb: 256
-  quiescence: true
-  quiescence_max_depth: 4
-  policy_ordering: true
-  evaluation_backend: handcrafted
-  value_scale_cp: 1000.0
-  aspiration_window_cp: 50
-  aspiration_min_depth: 3
-  full_root_scores: false
+  algorithm: alphabeta               # 搜索算法标识；当前实现为 Alpha-Beta/PVS。
+  max_depth: 12                       # 最大迭代加深深度。
+  time_limit_ms: 3000                # 单次搜索硬时间上限（毫秒）；0 在 YAML 中会被解析为不限时。
+  soft_time_limit_ms: 0              # 完成当前深度后停止的软时间上限（毫秒）；0 表示关闭。
+  max_nodes: 0                        # 最大搜索节点数；0 表示不限制。
+  transposition_table_mb: 256        # 置换表目标容量（MB）；Python 实现为近似容量。
+  quiescence: true                    # 深度到零后是否启用静态搜索。
+  quiescence_max_depth: 4             # 静态搜索最多额外展开的层数。
+  policy_ordering: true               # 是否使用网络 Policy 对合法着法排序。
+  evaluation_backend: network         # 叶节点评估：network 使用 Value Head，handcrafted 使用手工估值。
+  value_scale_cp: 1000.0              # 将 [-1, 1] Value 转为搜索厘兵分时的放大比例。
+  aspiration_window_cp: 50            # Aspiration Window 初始窗口宽度（厘兵分）；0 表示关闭。
+  aspiration_min_depth: 3             # 从该深度开始启用 Aspiration Window。
+  full_root_scores: false             # 是否完整搜索根节点所有着法分数；自对弈软目标会强制开启。
+
 selfplay:
-  enabled: false
-  games_per_iteration: 100
-  replay_buffer_size: 1000000
-  temperature_threshold: 12
-  random_opening_plies: 4
-  max_plies: 120
-  time_limit_ms: 50
-  max_depth: 8
-  transposition_table_mb: 32
-  quiescence: true
-  quiescence_max_depth: 2
-  policy_ordering: true
-  evaluation_backend: handcrafted
-  mirror_augmentation: false
-  target_mode: best_move
-  target_temperature_cp: 100.0
-  log_moves: true
-  validation_fraction: 0.1
-  max_samples_per_shard: 50000
-evaluation: {enabled: true, games: 100, time_limit_ms: 3000}
+  enabled: false                      # 标记自对弈功能是否启用；显式调用脚本仍可运行并给出提示。
+  games_per_iteration: 100            # 单轮默认生成的对局数量。
+  replay_buffer_size: 1000000         # 单次生成期间保留的最大样本数，不是跨轮持久数据池容量。
+  temperature_threshold: 12           # 前多少个 ply 按搜索分数随机采样；之后固定选择最佳着。
+  random_opening_plies: 4             # 每局开始前随机合法开局着数；0 表示使用固定开局集。
+  max_plies: 120                       # 单局最大半回合数；达到后记为截断和棋，Value 标签无效。
+  time_limit_ms: 50                   # 自对弈每步搜索硬时间上限（毫秒）。
+  max_depth: 8                         # 自对弈每步搜索最大深度。
+  transposition_table_mb: 32          # 自对弈搜索使用的置换表目标容量（MB）。
+  quiescence: true                    # 自对弈搜索是否启用静态搜索。
+  quiescence_max_depth: 2             # 自对弈静态搜索最大额外深度。
+  policy_ordering: true               # 自对弈中是否使用网络 Policy 排序。
+  evaluation_backend: network         # 自对弈叶节点评估后端；推荐 network 让 Value Head 参与闭环。
+  mirror_augmentation: false          # 是否在自对弈数据中额外写入镜像样本。
+  target_mode: best_move              # Policy 标签：best_move 为硬标签，search_score_soft 为根节点分数软标签。
+  target_temperature_cp: 100.0        # 搜索分数转采样概率/软标签时的温度（厘兵分）。
+  log_moves: true                     # 是否以中文棋谱格式记录每一步自对弈日志。
+  validation_fraction: 0.1            # 自对弈 run 中划入验证集的对局比例。
+  max_samples_per_shard: 50000        # 单个自对弈 NPZ 分片允许的最大样本数。
+
+selfplay_pool:
+  history_runs: 3                     # 迭代训练自动混入的最近历史自对弈 run 数；0 表示不混入。
+  history_repeat: 1                   # 每个历史 run 在训练根列表中的重复次数，用于提高历史样本采样比重。
+
+evaluation:
+  enabled: true                       # 评测功能开关元数据；具体脚本可显式覆盖。
+  games: 100                          # 默认竞技对局数；模型晋级建议使用更大的样本量。
+  time_limit_ms: 3000                 # 默认竞技单步搜索时间（毫秒）。

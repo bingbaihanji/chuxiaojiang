@@ -1,7 +1,7 @@
-# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
+# 模型覆盖配置：加载时整体替换 default.yaml 中的 model 段。
 model:
-  architecture: resnet_policy_value
-  input_channels: 19
-  channels: 128
-  residual_blocks: 6
-  policy_size: 2086
+  architecture: resnet_policy_value  # 双头 ResNet；当前 build_model 仅接受该架构名称。
+  input_channels: 19                 # 输入特征通道数，必须等于 FeatureCodec.NUM_CHANNELS。
+  channels: 128                      # ResNet 主干宽度；增大会提高参数量、显存和 ONNX 推理耗时。
+  residual_blocks: 6                 # ResNet 主干残差块数量；增大会提高模型深度和推理成本。
+  policy_size: 2086                  # Policy Head 分类数，必须与冻结动作字典完全一致。

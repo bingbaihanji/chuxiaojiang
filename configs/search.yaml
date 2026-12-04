@@ -1,17 +1,17 @@
-# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
+# 搜索覆盖配置：加载时整体替换 default.yaml 中的 search 段。
 search:
-  algorithm: alphabeta
-  max_depth: 12
-  time_limit_ms: 3000
-  soft_time_limit_ms: 0
-  max_nodes: 0
-  transposition_table_mb: 256
-  quiescence: true
-  quiescence_max_depth: 4
-  policy_ordering: true
-  evaluation_backend: handcrafted
-  value_scale_cp: 1000.0
-  aspiration_window_cp: 50
-  aspiration_min_depth: 3
-  full_root_scores: false
-  eval_order: [handcrafted, nn_ordering, hybrid]   # 验证顺序，见 Readme §4.5
+  algorithm: alphabeta               # 搜索算法标识；当前只实现 Alpha-Beta/PVS。
+  max_depth: 12                       # 迭代加深的最大深度。
+  time_limit_ms: 3000                # 单次搜索硬时间限制（毫秒）；0 会被解析为不限时。
+  soft_time_limit_ms: 0              # 完成当前深度后停止的软时限（毫秒）；0 表示关闭。
+  max_nodes: 0                        # 最多访问节点数；0 表示不限制。
+  transposition_table_mb: 256        # 置换表目标容量（MB）。
+  quiescence: true                    # 深度耗尽后是否扩展吃子/应将变化以减少地平线效应。
+  quiescence_max_depth: 4             # 静态搜索最多额外递归的深度。
+  policy_ordering: true               # 是否用网络 Policy 对合法着法排序，提高 Alpha-Beta 剪枝效率。
+  evaluation_backend: network         # 叶节点评估：network 使用 Value Head；handcrafted 使用手工估值。
+  value_scale_cp: 1000.0              # 将网络 Value [-1,1] 映射到搜索厘兵分的比例。
+  aspiration_window_cp: 50            # 深度 >= aspiration_min_depth 时的初始 Aspiration Window 宽度。
+  aspiration_min_depth: 3             # 从该深度起启用 Aspiration Window；更浅层使用完整窗口。
+  full_root_scores: false             # 是否完整计算根节点所有候选分数；软 Policy 标签生成时会强制为 true。
+  eval_order: [handcrafted, nn_ordering, hybrid]  # 评测阶段的建议顺序元数据，当前不驱动搜索实现。

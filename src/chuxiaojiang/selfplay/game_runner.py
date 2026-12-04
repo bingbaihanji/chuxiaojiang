@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+import hashlib
+import json
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 from loguru import logger
@@ -111,6 +113,7 @@ class SelfPlayGameRunner:
         config: SelfPlayConfig,
         *,
         model_version: str = "unknown",
+        model_sha256: str = "",
         run_id: str = "selfplay",
         seed: int = 42,
         action_codec: ActionCodec | None = None,
@@ -119,6 +122,7 @@ class SelfPlayGameRunner:
         self.engine = engine
         self.config = config
         self.model_version = str(model_version)
+        self.model_sha256 = str(model_sha256)
         self.run_id = str(run_id)
         self.action_codec = action_codec or ActionCodec()
         self.feature_codec = feature_codec or FeatureCodec()
@@ -135,11 +139,12 @@ class SelfPlayGameRunner:
             # 自对弈需要完整的根节点分值用于软目标与开局探索采样。
             full_root_scores=True,
         )
-        self.search_config_version = (
-            f"d{config.max_depth}-t{config.time_limit_ms}-"
-            f"q{int(config.quiescence)}-qm{config.quiescence_max_depth}-"
-            f"po{int(config.policy_ordering)}-ev{config.evaluation_backend}"
-        )
+        self.search_config_metadata = asdict(self.search_config)
+        self.search_config_version = "sha256:" + hashlib.sha256(
+            json.dumps(
+                self.search_config_metadata, ensure_ascii=True, sort_keys=True
+            ).encode("utf-8")
+        ).hexdigest()
         self._pending_red: tuple[int, str] | None = None
 
     def play(

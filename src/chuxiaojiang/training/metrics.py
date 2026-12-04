@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from torch import Tensor
 
 from chuxiaojiang.training.losses import LossWeights
 
 _TOP_K = (1, 3, 5)
+_CALIBRATION_BINS = 10
 
 
 @dataclass
@@ -28,6 +29,17 @@ class MetricsAccumulator:
     value_count_b: int = 0
     value_sq_weighted_sum: float = 0.0
     value_weight_sum: float = 0.0
+    value_brier_sum: float = 0.0
+    value_brier_count: int = 0
+    calibration_prediction_sum: list[float] = field(
+        default_factory=lambda: [0.0] * _CALIBRATION_BINS
+    )
+    calibration_target_sum: list[float] = field(
+        default_factory=lambda: [0.0] * _CALIBRATION_BINS
+    )
+    calibration_count: list[int] = field(
+        default_factory=lambda: [0] * _CALIBRATION_BINS
+    )
 
     def update(
         self,
@@ -65,6 +77,21 @@ class MetricsAccumulator:
         if bool(valid.any()):
             self.value_abs_sum += float(errors[valid].sum())
             self.value_count += int(valid.sum())
+            probabilities = ((values[valid] + 1.0) * 0.5).clamp(0.0, 1.0)
+            targets = ((value_targets[valid] + 1.0) * 0.5).clamp(0.0, 1.0)
+            self.value_brier_sum += float((probabilities - targets).square().sum())
+            self.value_brier_count += int(valid.sum())
+            bins = (probabilities * _CALIBRATION_BINS).long().clamp(
+                max=_CALIBRATION_BINS - 1
+            )
+            for bucket in range(_CALIBRATION_BINS):
+                selected = bins == bucket
+                if bool(selected.any()):
+                    self.calibration_prediction_sum[bucket] += float(
+                        probabilities[selected].sum()
+                    )
+                    self.calibration_target_sum[bucket] += float(targets[selected].sum())
+                    self.calibration_count[bucket] += int(selected.sum())
         valid_a = valid & (tiers == 0)
         if bool(valid_a.any()):
             self.value_abs_a_sum += float(errors[valid_a].sum())
@@ -95,6 +122,18 @@ class MetricsAccumulator:
             if self.value_weight_sum > 0.0
             else 0.0
         )
+        calibration_error = 0.0
+        if self.value_brier_count:
+            for predicted, target, count in zip(
+                self.calibration_prediction_sum,
+                self.calibration_target_sum,
+                self.calibration_count,
+                strict=True,
+            ):
+                if count:
+                    calibration_error += abs(predicted / count - target / count) * count
+            calibration_error /= self.value_brier_count
+
         metrics = {
             "policy_loss": policy_loss,
             "value_loss": value_loss,
@@ -109,6 +148,10 @@ class MetricsAccumulator:
             "value_mae_b": self.value_abs_b_sum / self.value_count_b
             if self.value_count_b
             else 0.0,
+            "value_brier": self.value_brier_sum / self.value_brier_count
+            if self.value_brier_count
+            else 0.0,
+            "value_ece": calibration_error,
             "samples": float(self.samples),
         }
         return {f"{prefix}{key}": value for key, value in metrics.items()}

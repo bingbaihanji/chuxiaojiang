@@ -110,7 +110,9 @@ class SampleCollector:
         action_map_hash: str,
         target_mode: str,
         model_version: str,
+        model_sha256: str,
         search_config_version: str,
+        search_config: dict[str, object],
         augmentation: str = "none",
     ) -> None:
         if target_mode not in TARGET_MODES:
@@ -131,7 +133,9 @@ class SampleCollector:
         self.action_map_hash = str(action_map_hash)
         self.target_mode = str(target_mode)
         self.model_version = str(model_version)
+        self.model_sha256 = str(model_sha256)
         self.search_config_version = str(search_config_version)
+        self.search_config = dict(search_config)
         self.augmentation = str(augmentation)
         self.buffer = ReplayBuffer(max_buffer_samples)
         self._split_config = SplitConfig(
@@ -244,7 +248,9 @@ class SampleCollector:
             "max_samples_per_shard": self.max_samples_per_shard,
             "target_mode": self.target_mode,
             "model_version": self.model_version,
+            "model_sha256": self.model_sha256,
             "search_config_version": self.search_config_version,
+            "search_config": self.search_config,
             "record_count": len(games),
             "sample_count": total_samples,
             "splits": split_reports,

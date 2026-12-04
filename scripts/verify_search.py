@@ -138,7 +138,7 @@ def _check_config() -> None:
     assert search_config.max_depth == 12
     assert search_config.max_nodes is None
     assert search_config.quiescence_max_depth == 4
-    assert search_config.evaluation_backend == "handcrafted"
+    assert search_config.evaluation_backend == "network"
     assert search_config.aspiration_window_cp == 50
     orderer = MoveOrderer()
     board = parse_fen(START_FEN)

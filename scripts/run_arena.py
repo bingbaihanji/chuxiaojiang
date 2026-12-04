@@ -32,6 +32,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     parser.add_argument("--opponent", default="policy", choices=("policy", "random"))
+    parser.add_argument(
+        "--evaluation-backend", default="network", choices=("handcrafted", "network")
+    )
     parser.add_argument("--checkpoint", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=None)
     return parser.parse_args()
@@ -58,6 +61,7 @@ def main() -> None:
             quiescence=True,
             quiescence_max_depth=2,
             policy_ordering=True,
+            evaluation_backend=args.evaluation_backend,
         ),
         name="search",
     )
@@ -82,6 +86,7 @@ def main() -> None:
         "max_plies": args.max_plies,
         "seed": args.seed,
         "opponent": args.opponent,
+        "evaluation_backend": args.evaluation_backend,
         "checkpoint": str(checkpoint),
         "elapsed_s": time.perf_counter() - started,
         "match": result.as_dict(),

@@ -1,21 +1,28 @@
-# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
+# 训练覆盖配置：加载时整体替换 default.yaml 中的 training 段。
 training:
-  stage: supervised
-  batch_size: 256
-  workers: 1
-  epochs: 100
-  optimizer: {name: AdamW, learning_rate: 0.001, weight_decay: 0.0001}
-  scheduler: {name: cosine, eta_min: 0.0, warmup_epochs: 1, warmup_start_factor: 0.1}
-  policy_weight: 1.0
-  value_weight: 1.0
-  mixed_precision: true
-  mixed_precision_dtype: bfloat16
-  gradient_clip: 1.0
-  log_interval: 50
-  validation_interval: 1
-  checkpoint_interval: 5
-  checkpoint_dir: checkpoints
-  log_dir: logs/tensorboard
-  run_name: supervised
-  best_metric: val_top1
-  best_mode: max
+  stage: supervised                  # checkpoint 中记录的阶段名称；脚本可覆盖为 selfplay/search_enhanced。
+  batch_size: 256                    # 每次参数更新的样本数，需按显存调整。
+  workers: 1                          # DataLoader 子进程数；Windows 出现内存映射问题时使用 0。
+  epochs: 100                         # 总训练 epoch 数；resume 时必须与 checkpoint 保持一致。
+  optimizer:
+    name: AdamW                      # 优化器名称；当前实现仅支持 AdamW。
+    learning_rate: 0.001             # AdamW 初始学习率。
+    weight_decay: 0.0001             # L2 风格正则化强度。
+  scheduler:
+    name: cosine                     # 学习率调度器；当前实现仅支持 cosine。
+    eta_min: 0.0                     # Cosine Annealing 收敛到的最小学习率。
+    warmup_epochs: 1                 # 训练初期线性 warmup 的 epoch 数。
+    warmup_start_factor: 0.1         # warmup 第一个 epoch 使用的学习率倍率。
+  policy_weight: 1.0                 # Policy Loss 在总损失中的权重。
+  value_weight: 1.0                  # Value Loss 在总损失中的权重。
+  mixed_precision: true              # 仅 CUDA 可用时启用自动混合精度。
+  mixed_precision_dtype: bfloat16    # 混合精度类型；bfloat16 稳定性通常优于 float16。
+  gradient_clip: 1.0                 # 全局梯度范数裁剪阈值；设为 0 可关闭。
+  log_interval: 50                   # 训练中每多少个 batch 输出一次损失日志。
+  validation_interval: 1             # 每多少个 epoch 执行一次验证。
+  checkpoint_interval: 5             # 每多少个 epoch 保存一次不可覆盖的 training checkpoint。
+  checkpoint_dir: checkpoints        # latest/best/training checkpoint 注册表目录。
+  log_dir: logs/tensorboard          # TensorBoard 日志根目录。
+  run_name: supervised               # 当前训练运行的 TensorBoard 子目录名称。
+  best_metric: val_top1              # 训练期 best.pt 的离线选择指标，不替代竞技晋级结果。
+  best_mode: max                     # best_metric 的目标方向；max 表示指标越大越好。

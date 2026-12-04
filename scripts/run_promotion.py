@@ -30,7 +30,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-plies", type=int, default=120)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
-    parser.add_argument("--mode", default="policy", choices=("policy", "search"))
+    parser.add_argument("--mode", default="search", choices=("policy", "search"))
+    parser.add_argument(
+        "--evaluation-backend",
+        default="network",
+        choices=("handcrafted", "network"),
+        help="search 模式的叶节点评估后端",
+    )
     parser.add_argument("--random-opening-plies", type=int, default=0)
     parser.add_argument("--random-openings", type=int, default=0)
     parser.add_argument("--output", type=Path, default=None)
@@ -76,6 +82,7 @@ def main() -> None:
             quiescence=True,
             quiescence_max_depth=2,
             policy_ordering=True,
+            evaluation_backend=args.evaluation_backend,
         )
         candidate = SearchPlayer(
             SearchEngine(candidate_evaluator), config, name="candidate_search"
@@ -96,6 +103,9 @@ def main() -> None:
     )
     payload = asdict(decision)
     payload["mode"] = args.mode
+    payload["evaluation_backend"] = (
+        args.evaluation_backend if args.mode == "search" else "policy_only"
+    )
     payload["openings"] = len(openings)
     payload["random_openings"] = args.random_openings
     payload["random_opening_plies"] = args.random_opening_plies

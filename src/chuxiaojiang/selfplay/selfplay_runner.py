@@ -26,6 +26,7 @@ class SelfPlayRunner:
         *,
         seed: int = 42,
         model_version: str = "unknown",
+        model_sha256: str = "",
         run_id: str = "selfplay",
     ) -> None:
         self.config = config
@@ -35,6 +36,7 @@ class SelfPlayRunner:
             engine,
             config,
             model_version=model_version,
+            model_sha256=model_sha256,
             run_id=run_id,
             seed=seed,
         )
@@ -90,7 +92,9 @@ class SelfPlayRunner:
             action_map_hash=default_action_map_hash(),
             target_mode=self.config.target_mode,
             model_version=self.game_runner.model_version,
+            model_sha256=self.game_runner.model_sha256,
             search_config_version=self.game_runner.search_config_version,
+            search_config=self.game_runner.search_config_metadata,
             augmentation=(
                 "rotate180_swap_color"
                 if self.config.mirror_augmentation

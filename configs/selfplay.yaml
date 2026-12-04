@@ -1,22 +1,22 @@
-# 本文件为完整独立配置段，加载时取代 default.yaml 的同名段（不与 default 合并）
-# enabled: true 为本文件有意开启（default.yaml 中为 false）
+# 自对弈覆盖配置：加载时整体替换 default.yaml 中的 selfplay 段。
+# 该文件将 enabled 设为 true，方便直接运行自对弈脚本；命令行参数可再次覆盖。
 selfplay:
-  enabled: true
-  games_per_iteration: 100
-  replay_buffer_size: 1000000
-  temperature_threshold: 12
-  random_opening_plies: 4
-  max_plies: 120
-  time_limit_ms: 50
-  max_depth: 8
-  transposition_table_mb: 32
-  quiescence: true
-  quiescence_max_depth: 2
-  policy_ordering: true
-  evaluation_backend: handcrafted
-  mirror_augmentation: false
-  target_mode: best_move
-  target_temperature_cp: 100.0
-  log_moves: true
-  validation_fraction: 0.1
-  max_samples_per_shard: 50000
+  enabled: true                       # 自对弈功能开关标识。
+  games_per_iteration: 100            # 一轮默认生成的完整对局数。
+  replay_buffer_size: 1000000         # 单次 run 内存缓冲的最大样本数；跨轮历史数据由 selfplay_pool 管理。
+  temperature_threshold: 12           # 前 N 个 ply 依据搜索分数随机采样，之后固定走最佳着。
+  random_opening_plies: 4             # 生成随机开局的半回合数；0 表示使用固定开局库。
+  max_plies: 120                       # 单局最大半回合数；达到时标记为截断，Value 标签不参与损失。
+  time_limit_ms: 50                   # 每步搜索硬时限（毫秒）。
+  max_depth: 8                         # 每步迭代加深的最大深度。
+  transposition_table_mb: 32          # 自对弈搜索的置换表目标容量（MB）。
+  quiescence: true                    # 是否启用静态搜索。
+  quiescence_max_depth: 2             # 静态搜索最多额外展开的深度。
+  policy_ordering: true               # 是否用当前模型 Policy 进行走法排序。
+  evaluation_backend: network         # 叶节点使用当前模型 Value Head；handcrafted 只用于基线排查。
+  mirror_augmentation: false          # 是否同步写入 180 度旋转、红黑交换后的镜像样本。
+  target_mode: best_move              # Policy 训练标签：best_move 为硬标签；search_score_soft 为分数软分布。
+  target_temperature_cp: 100.0        # 搜索分数转为概率分布和开局采样权重时的温度（厘兵分）。
+  log_moves: true                     # 是否输出中文着法日志。
+  validation_fraction: 0.1            # 当前自对弈 run 内划入验证集的对局比例。
+  max_samples_per_shard: 50000        # 每个写出 NPZ 分片的最大样本数。
